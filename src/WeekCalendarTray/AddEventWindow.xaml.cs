@@ -32,9 +32,15 @@ public partial class AddEventWindow : Window
         }
 
         var date = DateOnly.FromDateTime(selectedDateTime);
+        if (date.Year is < 2 or > 9998)
+        {
+            StatusText.Text = "Choose a date between years 2 and 9998.";
+            return;
+        }
+
         var isAllDay = AllDayCheckBox.IsChecked == true;
         var start = CreateDateTimeOffset(date, TimeOnly.MinValue);
-        var end = start.AddDays(1);
+        var end = CreateDateTimeOffset(date.AddDays(1), TimeOnly.MinValue);
 
         if (!isAllDay)
         {
@@ -42,6 +48,13 @@ public partial class AddEventWindow : Window
                 || !TryParseTime(EndTimeTextBox.Text, out var endTime))
             {
                 StatusText.Text = "Use a valid start and end time, for example 09:00.";
+                return;
+            }
+
+            if (TimeZoneInfo.Local.IsInvalidTime(date.ToDateTime(startTime))
+                || TimeZoneInfo.Local.IsInvalidTime(date.ToDateTime(endTime)))
+            {
+                StatusText.Text = "That time is skipped when the clocks change. Choose another time.";
                 return;
             }
 

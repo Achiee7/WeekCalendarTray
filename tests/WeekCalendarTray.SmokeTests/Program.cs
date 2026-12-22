@@ -63,12 +63,15 @@ END:VCALENDAR
 try
 {
     await PersistenceTests.RunAsync();
+    await UpdateTests.RunAsync(args.Contains("--check-github"),
+        args.FirstOrDefault(arg => arg.StartsWith("--installer=", StringComparison.Ordinal))?["--installer=".Length..]);
     IsoWeekNumbersFollowYearBoundaries();
     May2026RendersWithTodayInWeek19();
     CalendarAlwaysRendersCompleteMondaySundayRows();
     OverflowDaysAreMarkedOutsideCurrentMonth();
     CalendarEventsOccurOnExpectedDays();
     PseudoGoogleIcalFeedParsesTimedAllDayAndRecurringEvents();
+    AllDayAndMidnightBoundaries();
     await PseudoGoogleIcalLinkFetchesThroughHttpClient();
     OutlookStyleIcalFeedDoesNotStopAtOutOfRangeFutureEvent();
     HtmlCalendarContentIsRejectedWithHelpfulMessage();
@@ -195,6 +198,48 @@ static void PseudoGoogleIcalFeedParsesTimedAllDayAndRecurringEvents()
     AssertTrue(
         recurringDates.SequenceEqual([new DateOnly(2026, 5, 4), new DateOnly(2026, 5, 11), new DateOnly(2026, 5, 18)]),
         "Recurring Google weekly event should expand into three Mondays.");
+}
+
+static void AllDayAndMidnightBoundaries()
+{
+    const string feed = """
+        BEGIN:VCALENDAR
+        VERSION:2.0
+        PRODID:-//Example//Test//EN
+        BEGIN:VEVENT
+        UID:dst-day
+        DTSTART;VALUE=DATE:20260329
+        DTEND;VALUE=DATE:20260330
+        SUMMARY:Spring change
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:midnight
+        DTSTART:20260329T000000Z
+        DTEND:20260330T000000Z
+        SUMMARY:Midnight shift
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:no-end
+        DTSTART;VALUE=DATE:20260328
+        SUMMARY:One date
+        END:VEVENT
+        END:VCALENDAR
+        """;
+    var events = IcalFeedParser.Parse(feed, new IcalSubscription(),
+        DateTimeOffset.Parse("2026-03-26T00:00:00Z"), DateTimeOffset.Parse("2026-03-31T00:00:00Z"));
+    var spring = events.Single(item => item.Title == "Spring change");
+    var date = new DateOnly(2026, 3, 29);
+    AssertTrue(spring.IsAllDay && spring.OccursOn(date) && !spring.OccursOn(date.AddDays(1))
+        && spring.End.LocalDateTime.TimeOfDay == TimeSpan.Zero, "A day with a clock change must end at local midnight.");
+    AssertTrue(!events.Single(item => item.Title == "Midnight shift").IsAllDay,
+        "An explicitly timed midnight shift must remain timed.");
+    AssertTrue(events.Single(item => item.Title == "One date").IsAllDay, "DATE without DTEND must be all day.");
+    var floating = spring with
+    {
+        Start = new DateTimeOffset(2026, 3, 29, 0, 0, 0, TimeSpan.FromHours(12)),
+        End = new DateTimeOffset(2026, 3, 30, 0, 0, 0, TimeSpan.FromHours(13))
+    };
+    AssertTrue(floating.FirstDay == date && floating.LastDay == date, "Calendar dates must not move with timezone.");
 }
 
 static async Task PseudoGoogleIcalLinkFetchesThroughHttpClient()

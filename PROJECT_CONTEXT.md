@@ -6,7 +6,7 @@ Week Calendar Tray is a .NET 8 WPF notification-area utility for Windows. It pre
 
 ## Release State
 
-- Current release version: `1.4.1`, prepared on 2026-09-15 after integrating the merged `1.3.0` resizing/day-view work and performance improvements. The initial 1.4.0 CI run exposed a tooltip test setup assumption on smaller desktops; 1.4.1 resets its window geometry before checking placement.
+- Source version `1.5.0` adds a manual GitHub check and verified installer download in Settings, an indexed month cache, safer shutdown, and desktop glass recovery. The last published baseline is `1.4.1`, prepared on 2026-09-15. The initial 1.4.0 CI run exposed a tooltip test setup assumption on smaller desktops; 1.4.1 resets its window geometry before checking placement.
 - The shared side pane defaults to selected-day content (List or Timeline, saved as `DayViewLayout`), offers Prayer only when enabled, and displays event details inline. The main Month/Week control preserves Today as date navigation. Week columns resize with the popup and scroll horizontally below their readable minimum.
 - Release build, core smoke tests, and UI checks pass for the development update. Rendered layout artifacts are in `C:\tmp\calendar-1.4.0`; these contain synthetic events only. New native desktop blur tests were not run for this update.
 - Performance follow-up: unchanged timeline renders are skipped; hidden timeline visuals are released; marker updates reuse elements (0 bytes allocated across 1000 same-minute updates in the regression test). Prayer settings/timetables and tray icons are cached with invalidation; disabled notifications stop polling. Updated tests pass in `C:\tmp\calendar-1.4.0-perf`. The attempted first-open desktop capture was skipped because its background could not be reliably observed.
@@ -15,13 +15,13 @@ Week Calendar Tray is a .NET 8 WPF notification-area utility for Windows. It pre
 - Version 1.2.1 addresses inactive calendar glass while event details is active. A borderless-window WM_NCACTIVATE presentation hook leaves input activation and keyboard focus untouched and is detached on disable/close. Native desktop pixel verification still depends on an accessible desktop.
 - The 1.2.0 package and local installation were verified; settings and local-event hashes and startup preference were preserved.
 - Runtime target: `win-x64`.
-- Package type: self-contained, single-file executable plus PowerShell installer/uninstaller and documentation.
+- Package type: self-contained single-file app delivered via the per-user Inno Setup wizard.
 - The 1.1.0 work includes persistence hardening, single-instance behavior, metadata-only diagnostics, guarded background operations, optional acrylic, segmented event indicators, and GitHub build/release infrastructure.
 - Version 1.1.1 corrects the acrylic surface tint, removes duplicated WPF window shadows, and explicitly rounds the native window frame. Popup menus keep their opaque background.
 - Version 1.2.0 delivers deterministic first-show backdrop setup, a clean Settings redesign, three-mode theme selection, surface opacity, Windows accent integration, tooltip remediation, and coherent event-details layout/lifetime.
 - The 1.2.0 issue matrix separates implementation from validated evidence. Desktop pixel blur, display sleep/resume, Remote Desktop, scaling/display changes, Windows 10 fallback, and historical native crash resolution remain open.
 
-Generated outputs under `bin`, `obj`, and `dist` are disposable and excluded from source control. The preferred runtime location is `%LOCALAPPDATA%\WeekCalendarTray\App`, installed from a local extracted release package.
+Generated outputs under `bin`, `obj`, and `dist` are disposable and excluded from source control. The preferred runtime location is `%LOCALAPPDATA%\WeekCalendarTray\App`, the default destination of the Windows setup wizard.
 
 ## User Experience
 
@@ -52,7 +52,8 @@ Important application components:
 - `MainWindow`: calendar navigation, month/week selection, unified day/prayer/details pane, local-event UI, and event indicators.
 - `TimelineView` and `TimelineLayout`: shared day/week rendering, 24-hour scroll area, all-day entries, clipped overnight events, overlap-column assignment, source colors, and current-time indicator. Layout uses the existing parsed calendar events and PC local timezone; it does not change synchronization or recurrence parsing.
 - `SettingsWindow`: clean grouped settings UI, `System`/`Light`/`Dark` selection, live appearance preview, native-glass surface opacity, explicit `Save`/`Close`, startup, prayer settings, and typed-location workflow.
-- `CalendarSyncCoordinator`: settings, iCal fetching, cache updates, and background sync coordination.
+- `CalendarSyncCoordinator` coordinates cancellable background sync and skips unchanged cache writes. `CalendarMonthEvents` indexes only the 42 visible dates and is invalidated on local edits, settings changes and new feed data.
+- `GitHubUpdateClient` checks the stable release for `Achiee7/WeekCalendarTray` on demand. The installer is staged beside a new user-selected destination and verified against GitHub's size and SHA-256 digest. The user starts Setup after exiting the tray app.
 - `LocalCalendarEventStore`: local event persistence and deletion.
 - `AtomicJsonFile`: backup-aware JSON writes and `.bak`/`.corrupt-*` recovery behavior.
 - `AppDiagnostics`: rotating metadata-only diagnostics under `%LOCALAPPDATA%\WeekCalendarTray\Logs`.
@@ -127,9 +128,9 @@ dotnet run --project .\tests\WeekCalendarTray.UiTests\WeekCalendarTray.UiTests.c
 .\scripts\Publish-Release.ps1 -Runtime win-x64
 ```
 
-`Publish-Release.ps1` publishes into a temporary directory, verifies required files, and only then swaps the staged folder and zip into `dist`. Native `dotnet` exit codes are checked explicitly. The package includes the installer, uninstaller, README, changelog, and troubleshooting guide.
+`Publish-Release.ps1` stages the application and `WeekCalendarTray-Setup-win-x64.exe` before swapping them into `dist`. `scripts/WeekCalendarTray.iss` owns the folder selection, startup migration, Start menu shortcut and uninstall registration. The legacy PowerShell install scripts remain for earlier packages. Tagged releases sign and validate the app and uninstaller before embedding them and signing the setup executable.
 
-GitHub Actions builds on `windows-latest`, runs the smoke-test executables, publishes the package as a workflow artifact, and creates a GitHub release only for semantic version tags shaped like `v1.2.0`. Release creation uses the repository `GITHUB_TOKEN`; no additional release secret is required.
+GitHub Actions builds on `windows-latest`, runs the smoke-test executables, publishes the package as a workflow artifact, and creates a GitHub release only for semantic version tags shaped like `v1.2.0`. Tagged releases require the signing environment described in `docs/RELEASING.md`.
 
 ## 1.2.0 Verification On 2026-09-10
 

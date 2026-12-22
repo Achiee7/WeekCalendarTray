@@ -4,6 +4,11 @@ using Microsoft.Win32;
 
 namespace WeekCalendarTray;
 
+internal sealed class StartupConflictException : InvalidOperationException
+{
+    public StartupConflictException() : base("The Windows startup entry belongs to a different command.") { }
+}
+
 internal static class StartupManager
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -14,7 +19,19 @@ internal static class StartupManager
     {
         if (AppPaths.TestDataDirectory is not null) return _testEnabled;
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-        return !string.IsNullOrWhiteSpace(key?.GetValue(ValueName) as string);
+        // Only show this copy as enabled. Saving other preferences from a
+        // portable build must never redirect startup away from an installation.
+        return string.Equals(key?.GetValue(ValueName) as string, Quote(GetExecutablePath()),
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsCalendarCommand(object? value)
+    {
+        if (value is not string command || command.Length < 3 || command[0] != '"' || command[^1] != '"')
+            return false;
+        var path = command[1..^1];
+        return !path.Contains('"') && Path.IsPathFullyQualified(path)
+            && string.Equals(Path.GetFileName(path), "WeekCalendarTray.exe", StringComparison.OrdinalIgnoreCase);
     }
 
     public static void SetEnabled(bool enabled)
@@ -27,6 +44,10 @@ internal static class StartupManager
         }
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: true)
             ?? Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
+
+        var command = key.GetValue(ValueName);
+        if (command is not null && !IsCalendarCommand(command))
+            throw new StartupConflictException();
 
         if (enabled)
         {

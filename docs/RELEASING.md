@@ -1,6 +1,6 @@
 # Releasing Week Calendar Tray
 
-This project publishes a self-contained `win-x64` zip. New GitHub releases are Authenticode-signed with RSA and RFC 3161 timestamped using Azure Artifact Signing. The repository workflow creates a GitHub release from a semantic version tag, but maintainers remain responsible for reviewing and creating the tag.
+This project publishes a self-contained `win-x64` setup wizard. New GitHub releases are Authenticode-signed with RSA and RFC 3161 timestamped using Azure Artifact Signing. The repository workflow creates a GitHub release from a semantic version tag, but maintainers remain responsible for reviewing and creating the tag.
 
 ## 0. Configure Production Signing Once
 
@@ -15,59 +15,49 @@ Smart App Control may block unknown or unsigned executables, DLLs, installers, a
    * `AZURE_ARTIFACT_SIGNING_ENDPOINT` (for example, `https://<region>.codesigning.azure.net/`)
    * `AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME`
    * `AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME`
-4. Tag releases only after this configuration succeeds. The workflow fails closed if it cannot sign or validate every shipped `.exe`, `.dll`, and `.ps1` file. The release archive is created only after validation.
+4. Tag releases only after this configuration succeeds. The workflow fails closed if it cannot sign or validate the app, uninstaller and setup wizard. Only the verified installer is published.
 
 For a manual release using a certificate from a CA in the Microsoft Trusted Root Program, use the local publishing option below. Do not commit a `.pfx`, certificate password, or Azure credential.
 
 ## 1. Prepare The Version
 
-1. Decide the release version. Version `1.2.0` is the current release-candidate target; `1.1.1` remains the installed baseline until final verification.
+1. Decide the release version. The current source version is `1.5.0`.
 2. Set `Version` and `FileVersion` in `src\WeekCalendarTray\WeekCalendarTray.csproj`.
 3. Move the relevant `CHANGELOG.md` section from release-candidate wording to a dated release only after final verification.
-4. Confirm the README and project context match the integrated behavior.
+4. Confirm the README and project context match the integrated behavior. Keep the stable release asset name `WeekCalendarTray-Setup-win-x64.exe` for in-app updates. Mark prereleases as prereleases on GitHub so the stable update check only receives final versions.
 
 The tag, project metadata, and changelog must agree. The publish script does not override version metadata.
 
 ## 2. Verify Locally
 
-Use a local checkout on Windows, not a network share:
+Use PowerShell 7 in a local Windows checkout.
 
 ```powershell
 dotnet restore .\WeekCalendarTray.sln
 dotnet build .\WeekCalendarTray.sln -c Release --no-restore
 dotnet run --project .\tests\WeekCalendarTray.SmokeTests\WeekCalendarTray.SmokeTests.csproj -c Release --no-build
 dotnet run --project .\tests\WeekCalendarTray.UiTests\WeekCalendarTray.UiTests.csproj -c Release --no-build -- --artifacts=artifacts/ui
-.\scripts\Publish-Release.ps1 -Runtime win-x64
+$compiler = .\scripts\Get-SetupCompiler.ps1
+.\scripts\Publish-Release.ps1 -CompilerPath $compiler
+.\scripts\Test-Installer.ps1 -CompilerPath $compiler -AppSource .\dist\WeekCalendarTray\WeekCalendarTray.exe
+dotnet run --project tests\WeekCalendarTray.SmokeTests -c Release --no-build -- --installer=dist\WeekCalendarTray-Setup-win-x64.exe
 ```
 
 Record the actual results. Do not carry forward success claims from an older build.
 
-To produce a manually signed package, install an RSA code-signing certificate with its private key in the current-user or local-machine `My` certificate store, then run:
+For manual signing, put [Windows SDK SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) on `PATH` and install an RSA code-signing certificate with its private key in the current-user or local-machine `My` certificate store. Run the following command using its thumbprint.
 
     .\scripts\Publish-Release.ps1 -Runtime win-x64 -SigningCertificateThumbprint <40-hex-character-thumbprint>
 
-The script signs and validates every shipped `.exe`, `.dll`, and `.ps1` file before creating the zip. It uses the Microsoft Artifact Signing timestamp service by default; pass `-TimestampServer` only when your certificate provider requires a different RFC 3161 endpoint.
+The build uses [Inno Setup](https://jrsoftware.org/inno-setup/downloads) 6.7.4 in portable mode. You can supply an installed compiler with `-CompilerPath`. Review the compiler licensing terms for your use. To update the compiler, verify the release checksum and change the pinned URL and digest together. Never commit the compiler binaries.
 
-Inspect `dist\WeekCalendarTray-win-x64.zip` and confirm it contains one top-level `WeekCalendarTray` folder with:
-
-- `WeekCalendarTray.exe`
-- `Install-WeekCalendarTray.ps1`
-- `Uninstall-WeekCalendarTray.ps1`
-- `README.md`
-- `CHANGELOG.md`
-- `CONTRIBUTING.md`
-- `docs\RELEASING.md`
-- `docs\TROUBLESHOOTING.md`
+[External uninstaller signing](https://jrsoftware.org/inno-setup/documentation/topic_setup_signeduninstaller.htm) takes two passes. The first stops after writing a uniquely named uninstaller. The build gives the file an `.exe` extension for signing, verifies both signatures and timestamps, restores the original filename, and runs the compiler again. Sign and verify the resulting setup executable before publishing. The default timestamp server is Microsoft Artifact Signing.
 
 ## 3. Install And Exercise
 
-Extract the zip to a local temporary folder and install it:
+The isolated test builds a separate wizard identity. It checks a custom folder with spaces, installation, upgrades with Windows startup on and off, shortcut and registry cleanup, and preservation of unrelated files. The smoke test above also sends the real installer through a simulated GitHub download. No live release is required.
 
-```powershell
-.\Install-WeekCalendarTray.ps1 -PreserveStartup
-```
-
-Confirm the app runs from `%LOCALAPPDATA%\WeekCalendarTray\App\WeekCalendarTray.exe`, only one tray instance remains, the existing startup preference is preserved, and existing user data is unchanged. Exercise popup navigation, the clean Settings layout, default `System` plus explicit `Light`/`Dark` modes, live appearance preview, `Save` persistence, unsaved `Close` reversion, local event add/delete, an iCal sync failure and success, prayer panel behavior, first-show/reopen glass, surface opacity, Windows accent in every theme mode, tooltip dismissal, singleton details, long detail content, fallback behavior, and unchanged source-colored day segments.
+For interactive verification, exit the tray app, open `dist\WeekCalendarTray-Setup-win-x64.exe`, choose a local destination, review startup and finish Setup. Confirm the app runs from the selected directory, by default `%LOCALAPPDATA%\WeekCalendarTray\App\WeekCalendarTray.exe`, only one tray instance remains, the existing startup preference is preserved, and existing user data is unchanged. Exercise popup navigation, the clean Settings layout, default `System` plus explicit `Light`/`Dark` modes, live appearance preview, `Save` persistence, unsaved `Close` reversion, local event add/delete, an iCal sync failure and success, prayer panel behavior, first-show/reopen glass, surface opacity, Windows accent in every theme mode, tooltip dismissal, singleton details, long detail content, fallback behavior, and unchanged source-colored day segments.
 
 Record untested criteria explicitly. In particular, do not mark display sleep/resume or Remote Desktop behavior as passed unless those transitions were actually exercised.
 
@@ -75,9 +65,7 @@ Review `%LOCALAPPDATA%\WeekCalendarTray\Logs` for sanitized diagnostic entries a
 
 ## 4. Create The Release Tag
 
-The workflow accepts tags shaped like `vMAJOR.MINOR.PATCH`, for example `v1.2.0`. Tagged CI checks that the tag matches the project version, then runs the same Windows build, smoke-test harness, and staged publish steps. A protected signing job then downloads that package, signs and validates its executables, libraries, and PowerShell installer scripts, recreates the zip, and uploads the signed artifact. The release job uses that exact signed artifact to create the GitHub release with generated notes. Branch and pull-request builds upload an unsigned package artifact for test purposes only; they never create a release.
-
-The release job uses the repository-provided `GITHUB_TOKEN` with `contents: write`. No personal access token or repository secret is required. Branch and pull-request workflows upload the zip as a run artifact but do not create releases.
+Tagged CI checks the project version, runs the Windows tests, and passes the tested app to the protected signing job. The signing job compiles setup from that same tag. It signs and validates all three executables and uploads the finished installer. The release job uses the repository token to publish it. The workflow marks new prerelease tags as prereleases. Branch and pull request builds provide an unsigned test artifact only.
 
 Tag creation and pushing are deliberate maintainer actions and are not performed by the release script.
 

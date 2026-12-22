@@ -13,7 +13,6 @@ internal sealed class TrayApplicationController : IDisposable
     private readonly DispatcherTimer _prayerNotificationTimer;
     private readonly DispatcherTimer _syncTimer;
     private readonly DispatcherTimer _timer;
-    private readonly CancellationTokenSource _lifetime = new();
     private bool _disposed;
     private bool _prayerNotificationCheckRunning;
     private string? _lastPrayerNotificationKey;
@@ -38,9 +37,9 @@ internal sealed class TrayApplicationController : IDisposable
 
         _timer = new DispatcherTimer
         {
-            Interval = TimeSpan.FromSeconds(30)
+            Interval = TimeSpan.FromMinutes(1)
         };
-        _timer.Tick += (_, _) => UpdateTrayStatus();
+        _timer.Tick += (_, _) => RunOnUiThread(UpdateTrayStatus);
 
         _syncTimer = new DispatcherTimer
         {
@@ -76,7 +75,6 @@ internal sealed class TrayApplicationController : IDisposable
         }
 
         _disposed = true;
-        _lifetime.Cancel();
         _timer.Stop();
         _syncTimer.Stop();
         _prayerNotificationTimer.Stop();
@@ -89,7 +87,6 @@ internal sealed class TrayApplicationController : IDisposable
         _notifyIcon.Dispose();
         _popup?.Close();
         _syncCoordinator.Dispose();
-        _lifetime.Dispose();
     }
 
     private Forms.ContextMenuStrip BuildContextMenu()
@@ -100,8 +97,14 @@ internal sealed class TrayApplicationController : IDisposable
         menu.Items.Add("Sync now", null, (_, _) => RunOnUiThread(() => _ = AppDiagnostics.RunAsync("Manual calendar sync", () => SyncNowAsync(showPopupStatus: true))));
         menu.Items.Add("Settings...", null, (_, _) => RunOnUiThread(OpenSettings));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => RunOnUiThread(() => WpfApplication.Current.Shutdown()));
+        menu.Items.Add("Exit", null, (_, _) => RunOnUiThread(() => _ = AppDiagnostics.RunAsync("Exit", ExitAsync)));
         return menu;
+    }
+
+    private async Task ExitAsync()
+    {
+        if (_popup is not null) await _popup.FlushPendingPopupSizeSave();
+        if (!_disposed) WpfApplication.Current?.Shutdown();
     }
 
     private void NotifyIcon_MouseUp(object? sender, Forms.MouseEventArgs e)
@@ -150,7 +153,21 @@ internal sealed class TrayApplicationController : IDisposable
             ShowPopup(resetToToday: false);
         }
 
-        if (!_disposed) await _syncCoordinator.SyncAsync(_lifetime.Token);
+        if (_disposed) return;
+        var popup = showPopupStatus ? _popup : null;
+        if (popup is not null) popup.SyncStatusText = "Syncing calendars…";
+        try
+        {
+            var settingsVersion = _prayerSettingsVersion;
+            var result = await _syncCoordinator.SyncAsync();
+            if (popup is not null && popup == _popup) popup.SyncStatusText = result.Summary;
+            if (!_disposed && result.NoSubscriptions && settingsVersion == _prayerSettingsVersion) _syncTimer.Stop();
+        }
+        catch
+        {
+            if (popup is not null && popup == _popup) popup.SyncStatusText = "Sync failed. Please try again.";
+            throw;
+        }
     }
 
     private void OpenSettings()
@@ -170,7 +187,10 @@ internal sealed class TrayApplicationController : IDisposable
     {
         if (_disposed) return;
         var now = DateTime.Now;
-        _notifyIcon.Text = TrayTextBuilder.Build(now);
+        var text = TrayTextBuilder.Build(now);
+        if (_notifyIcon.Text != text) _notifyIcon.Text = text;
+        // The tooltip shows minutes. Wake once at the next minute boundary.
+        _timer.Interval = TimeSpan.FromMilliseconds(60000 - now.Second * 1000 - now.Millisecond + 50);
 
         var today = DateOnly.FromDateTime(now);
         var isLightTheme = ThemeManager.IsLightTheme;
@@ -287,6 +307,7 @@ internal sealed class TrayApplicationController : IDisposable
         RunOnUiThread(() =>
         {
             if (_disposed) return;
+            _syncTimer.Start();
             _prayerSettingsVersion++;
             _cachedPrayerSettings = null;
             _cachedPrayerTimetable = null;
@@ -318,13 +339,20 @@ internal sealed class TrayApplicationController : IDisposable
 
     private static void RunOnUiThread(Action action)
     {
-        var dispatcher = WpfApplication.Current.Dispatcher;
-        if (dispatcher.CheckAccess())
+        var dispatcher = WpfApplication.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted) return;
+
+        void Execute()
         {
-            action();
-            return;
+            if (dispatcher.HasShutdownStarted) return;
+            try { action(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                AppDiagnostics.Log("Tray action", ex);
+            }
         }
 
-        dispatcher.Invoke(action);
+        if (dispatcher.CheckAccess()) Execute();
+        else dispatcher.BeginInvoke((Action)Execute);
     }
 }

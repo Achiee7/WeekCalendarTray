@@ -2,7 +2,7 @@
 
 ## App Exits Or Disappears
 
-Install and run the app from the per-user local path:
+Install and run the app from a writable local folder. The wizard defaults to the following location.
 
 ```text
 %LOCALAPPDATA%\WeekCalendarTray\App\WeekCalendarTray.exe
@@ -15,6 +15,12 @@ Sanitized Windows Application log review found several historical native crashes
 Do not disable or reconfigure antivirus or endpoint protection. Reproduce from the local installed copy and collect evidence for the application maintainer or IT/security team.
 
 One separate managed lifecycle defect is fixed in 1.1.0: closing the popup with `Alt+F4` left the controller holding a closed WPF window, so a later tray click attempted to show that unusable instance. The controller now clears the reference when the popup closes and creates a fresh window on the next open. That concrete fix should not be conflated with the historical native UNC/endpoint-security crash evidence above.
+
+Version 1.5.0 also removes a managed exit path where the diagnostic logger needed to load stack-trace support on the finalizer thread. The logger now records the operation, exception type, timestamp and error code without walking the stack.
+
+## Updates
+
+Use **Settings → Check for updates** to fetch an available stable release. The version next to the Settings title identifies the running build. If the check fails, verify access to GitHub and try again later. Choose an unused file name on a local NTFS drive. A failed verification leaves existing files untouched. After the download completes, exit the calendar from its tray menu, then open the [setup wizard](../README.md#check-for-updates). If you need a different installation folder, uninstall the previous wizard installation first. Your calendar data stays in your profile.
 
 ## Diagnostics
 
@@ -50,6 +56,8 @@ Private iCal links should never be pasted into a public issue. If a subscription
 
 Week Calendar Tray uses Windows-native desktop composition. Its glass mode combines the available Windows backdrop with application tint, surface opacity, and a solid fallback; it is not an exact implementation of Apple's refractive Liquid Glass effect.
 
+- Windows 11 requires Transparency effects to be enabled for desktop acrylic. High contrast and unsupported Windows versions use a solid background.
+- Windows can show a solid surface while another application holds focus. When the popup gains focus it requests a fresh backdrop. If it stays solid, check Windows Transparency effects and report which action preceded the change.
 - The opacity setting changes top-level window surfaces. It should not fade text, icons, controls, or event content.
 - Theme choices are `System`, `Light`, and `Dark`; `System` is the default and follows the Windows app theme.
 - Every theme mode uses the Windows accent color for general application emphasis. It should not recolor the stable per-calendar/source agenda accents or segmented day indicators.
@@ -68,7 +76,7 @@ Week Calendar Tray uses Windows-native desktop composition. Its glass mode combi
 
 ## Tray Icon Is Missing
 
-Windows may place newly installed tray icons in the overflow area. Open the overflow menu first, then use Windows taskbar settings to keep Week Calendar Tray visible. Starting the app again should activate the existing instance rather than create another tray process in the same session.
+Windows may place newly installed tray icons in the overflow area. Open the overflow menu first, then use Windows taskbar settings to keep Week Calendar Tray visible. A second launch exits when the tray instance is already running.
 
 ## Reporting A Bug
 

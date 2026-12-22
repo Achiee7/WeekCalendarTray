@@ -13,8 +13,9 @@ public sealed class IcalCalendarClient(HttpClient httpClient)
         CancellationToken cancellationToken)
     {
         var url = NormalizeUrl(subscription.Url);
-        var ics = await httpClient.GetStringAsync(url, cancellationToken);
-        return IcalFeedParser.Parse(ics, subscription, start, end);
+        var ics = await httpClient.GetStringAsync(url, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return IcalFeedParser.Parse(ics, subscription, start, end, cancellationToken);
     }
 
     private static Uri NormalizeUrl(string rawUrl)
@@ -57,7 +58,8 @@ public static class IcalFeedParser
         string ics,
         IcalSubscription subscription,
         DateTimeOffset start,
-        DateTimeOffset end)
+        DateTimeOffset end,
+        CancellationToken cancellationToken = default)
     {
         if (!ics.Contains("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase))
         {
@@ -67,14 +69,21 @@ public static class IcalFeedParser
         var calendar = Ical.Net.Calendar.Load(ics);
         if (calendar is null)
         {
-            return [];
+            throw new InvalidDataException("Unable to read the iCal calendar.");
         }
 
         var periodStart = new CalDateTime(start.UtcDateTime, CalDateTime.UtcTzId);
+        // Stop expanding potentially infinite recurrences at the requested window.
+        // Leave a day of padding for floating date values near UTC boundaries.
+        var limit = end.UtcDateTime;
+        if (limit < DateTime.MaxValue.AddDays(-1)) limit = limit.AddDays(1);
+        var periodEnd = new CalDateTime(limit, CalDateTime.UtcTzId);
         var events = new List<CalendarEvent>();
 
-        foreach (var occurrence in calendar.GetOccurrences(periodStart).Take(MaxOccurrencesPerFeed))
+        var occurrences = Ical.Net.CollectionExtensions.TakeWhileBefore(calendar.GetOccurrences(periodStart), periodEnd);
+        foreach (var occurrence in occurrences.Take(MaxOccurrencesPerFeed))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var calendarEvent = occurrence.Source as Ical.Net.CalendarComponents.CalendarEvent;
             if (calendarEvent is null)
             {
@@ -87,7 +96,7 @@ public static class IcalFeedParser
                 continue;
             }
 
-            var isAllDay = IsAllDay(calendarEvent);
+            var isAllDay = !startTime.HasTime;
             var occurrenceStart = isAllDay ? ToAllDayDateTimeOffset(startTime) : ToDateTimeOffset(startTime);
             var occurrenceEnd = isAllDay
                 ? ResolveAllDayOccurrenceEnd(calendarEvent, occurrenceStart)
@@ -156,7 +165,8 @@ public static class IcalFeedParser
             days = Math.Max(1, (calendarEvent.End.Value.Date - calendarEvent.Start.Value.Date).Days);
         }
 
-        return occurrenceStart.AddDays(days);
+        var midnight = occurrenceStart.Date.AddDays(days);
+        return new DateTimeOffset(midnight, TimeZoneInfo.Local.GetUtcOffset(midnight));
     }
 
     private static TimeSpan? GetSourceDuration(Ical.Net.CalendarComponents.CalendarEvent calendarEvent)
@@ -219,14 +229,5 @@ public static class IcalFeedParser
         return value.StartsWith(mailToPrefix, StringComparison.OrdinalIgnoreCase)
             ? value[mailToPrefix.Length..].Trim()
             : value.Trim();
-    }
-
-    private static bool IsAllDay(Ical.Net.CalendarComponents.CalendarEvent calendarEvent)
-    {
-        return calendarEvent.Start is not null
-            && calendarEvent.End is not null
-            && calendarEvent.Start.Value.TimeOfDay == TimeSpan.Zero
-            && calendarEvent.End.Value.TimeOfDay == TimeSpan.Zero
-            && calendarEvent.End.Value.Date > calendarEvent.Start.Value.Date;
     }
 }

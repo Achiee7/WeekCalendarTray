@@ -10,7 +10,7 @@ public static class CalendarGridBuilder
     public static CalendarMonthGrid CreateMonth(DateOnly visibleMonth, DateOnly selectedDate, DateOnly today)
     {
         var month = FirstDayOfMonth(visibleMonth);
-        var firstVisibleDate = month.AddDays(-DaysSinceMonday(month.DayOfWeek));
+        var firstVisibleDate = FirstVisibleDay(month);
         var weeks = new List<CalendarWeek>(WeeksToRender);
 
         for (var weekIndex = 0; weekIndex < WeeksToRender; weekIndex++)
@@ -34,6 +34,12 @@ public static class CalendarGridBuilder
         }
 
         return new CalendarMonthGrid(month, selectedDate, today, weeks);
+    }
+
+    public static DateOnly FirstVisibleDay(DateOnly date)
+    {
+        var month = FirstDayOfMonth(date);
+        return month.AddDays(-DaysSinceMonday(month.DayOfWeek));
     }
 
     public static DateOnly FirstDayOfMonth(DateOnly date) => new(date.Year, date.Month, 1);

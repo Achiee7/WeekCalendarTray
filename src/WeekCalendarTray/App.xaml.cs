@@ -24,11 +24,8 @@ public partial class App : System.Windows.Application
             if (args.ExceptionObject is Exception exception)
                 AppDiagnostics.Log("Unhandled process exception", exception);
         };
-        TaskScheduler.UnobservedTaskException += (_, args) =>
-        {
-            AppDiagnostics.Log("Unobserved background task", args.Exception);
-            args.SetObserved();
-        };
+        // This runs on the finalizer thread. Never load assemblies or do file I/O here.
+        TaskScheduler.UnobservedTaskException += static (_, args) => args.SetObserved();
         ThemeManager.Initialize();
         await ThemeManager.Initialization;
         if (Dispatcher.HasShutdownStarted) return;

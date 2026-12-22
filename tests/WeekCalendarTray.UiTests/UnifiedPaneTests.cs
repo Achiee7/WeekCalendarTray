@@ -47,6 +47,14 @@ internal static class UnifiedPaneTests
             "Today did not select the current date in month view");
         Program.Assert(mainWindow.IsMonthView, "Today changed month view into another display mode");
 
+        var originalWeek = mainWindow.Weeks[0];
+        var another = mainWindow.Weeks.SelectMany(week => week.Days)
+            .First(day => day.IsCurrentMonth && !day.IsSelected);
+        mainWindow.SelectDateCommand.Execute(another);
+        Program.Assert(ReferenceEquals(originalWeek, mainWindow.Weeks[0]) && another.IsSelected
+            && mainWindow.Weeks.SelectMany(week => week.Days).Count(day => day.IsSelected) == 1,
+            "selecting another day rebuilt the entire grid or lost selection");
+        mainWindow.TodayCommand.Execute(null);
         mainWindow.ShowWeekViewCommand.Execute(null);
         mainWindow.NextMonthCommand.Execute(null);
         mainWindow.TodayCommand.Execute(null);

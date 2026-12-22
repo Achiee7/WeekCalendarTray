@@ -65,18 +65,22 @@ internal static class NativeAcrylicVisualTests
         }
     }
 
-    public static void RunFirstOpen(string artifactDirectory)
+    public static void RunFirstOpen(string artifactDirectory, bool interactive)
     {
         if (!CanVerifyNativeBackdrop()) return;
         var previousEnabled = ThemeManager.IsAcrylicEnabled;
         var previousOpacity = ThemeManager.AcrylicOpacityPercent;
         var previousTheme = ThemeManager.ThemePreference;
-        var backdrop = new SyntheticBackdropWindow(SystemParameters.WorkArea);
+        // Use the popup's own placement rule, including secondary monitors.
+        var backdrop = new SyntheticBackdropWindow(new Rect(0, 0, 480, 620)) { ShowActivated = true };
+        PopupPositioner.PlaceNearTaskbar(backdrop);
         try
         {
             backdrop.UsePaletteA();
             backdrop.Show();
+            backdrop.Activate();
             FlushDesktop(backdrop);
+            Console.WriteLine($"Synthetic opener in foreground: {GetForegroundWindow() == new WindowInteropHelper(backdrop).Handle}");
             if (!CanCaptureSyntheticBackdrop(backdrop, out var status))
             {
                 Console.WriteLine($"First-open desktop pixels skipped: {status}");
@@ -93,16 +97,44 @@ internal static class NativeAcrylicVisualTests
                     var popup = GetPrivateField<MainWindow>(controller, "_popup")!;
                     SetPrivateField(popup, "_keepOpenForChildWindow", true);
                     FlushDesktop(popup);
+                    Assert(Contains(new Rect(backdrop.Left, backdrop.Top, backdrop.ActualWidth, backdrop.ActualHeight),
+                        new Rect(popup.Left, popup.Top, popup.ActualWidth, popup.ActualHeight)),
+                        "the popup moved outside the synthetic test backdrop");
                     var registration = GetAcrylicRegistration(popup);
+                    var handle = new WindowInteropHelper(popup).Handle;
+                    Console.WriteLine($"Show state: active={popup.IsActive}, foreground={GetForegroundWindow() == handle}, waiting={GetPrivateFieldValue<bool>(registration, "_waitingForForeground")}");
+                    if (!interactive && GetForegroundWindow() != handle)
+                    {
+                        Console.WriteLine("First-open pixel test skipped because Windows denied foreground. Rerun with --interactive-focus.");
+                        return;
+                    }
+                    if (interactive && GetForegroundWindow() != handle)
+                    {
+                        var statusBefore = popup.SyncStatusText;
+                        popup.SyncStatusText = "Click here to test glass recovery";
+                        var focusDeadline = DateTime.UtcNow.AddSeconds(75);
+                        while (popup.IsVisible && GetForegroundWindow() != handle && DateTime.UtcNow < focusDeadline)
+                            FlushDesktop(popup);
+                        popup.SyncStatusText = statusBefore;
+                        FlushDesktop(popup);
+                        Assert(GetForegroundWindow() == handle, "Windows did not grant foreground to the test popup");
+                        var recoveryDeadline = DateTime.UtcNow.AddSeconds(2);
+                        while (GetPrivateFieldValue<bool>(registration, "_waitingForForeground")
+                            && DateTime.UtcNow < recoveryDeadline) FlushDesktop(popup);
+                        Assert(!GetPrivateFieldValue<bool>(registration, "_waitingForForeground"),
+                            "popup did not restore its backdrop after first activation");
+                    }
                     var deadline = DateTime.UtcNow.AddSeconds(2);
-                    while (!GetPrivateFieldValue<bool>(registration, "_firstFrameRefreshCompleted")
+                    while (GetPrivateFieldValue<bool>(registration, "_backdropRefreshQueued")
                         && DateTime.UtcNow < deadline)
                         FlushDesktop(popup);
-                    Assert(GetPrivateFieldValue<bool>(registration, "_firstFrameRefreshCompleted"),
+                    Assert(!GetPrivateFieldValue<bool>(registration, "_backdropRefreshQueued"),
                         "first-frame refresh did not finish before the first-open capture");
                     using var pair = CaptureResponsivePair(popup, backdrop, artifactDirectory,
                         $"MainWindow-first-open-{opacity}-{opening}");
-                    Console.WriteLine($"First-open acrylic response at {opacity}% (open {opening + 1}): {pair.Difference:0.##}");
+                    var hwnd = new WindowInteropHelper(popup).Handle;
+                    Console.WriteLine($"First-open acrylic response at {opacity}% (open {opening + 1}): {pair.Difference:0.##}, active={popup.IsActive}, foreground={GetForegroundWindow() == hwnd}");
+                    AssertDwmAttribute(hwnd, DwmwaSystemBackdropType, DwmTransientWindowBackdrop, "first open");
                     Assert(pair.Difference >= 2d, "first-open calendar stayed opaque before any panel interaction");
                     popup.Hide();
                 }
@@ -125,7 +157,8 @@ internal static class NativeAcrylicVisualTests
 
         SetPrivateField(window, "_keepOpenForChildWindow", true);
         SetPrivateField(window, "_prayerTimesEnabled", false);
-        InvokePrivate(window, "UpdatePrayerLayout", false);
+        SetPrivateField(window, "_sidePanelExpanded", false);
+        InvokePrivate(window, "UpdateSideLayout", false);
 
         var workArea = SystemParameters.WorkArea;
         var backdrop = new SyntheticBackdropWindow(workArea);
@@ -188,9 +221,40 @@ internal static class NativeAcrylicVisualTests
                 artifactDirectory,
                 "MainWindow-native-acrylic-backdrop");
 
+            // Simulate a lost surface without changing the user's desktop settings.
+            var none = 1;
+            Assert(DwmSetWindowAttribute(handle, DwmwaSystemBackdropType, ref none, sizeof(int)) >= 0,
+                "unable to simulate a lost backdrop");
+            AssertDwmAttribute(handle, DwmwaSystemBackdropType, none, "simulated loss");
+            InvokeWindowProc(ownerRegistration, handle, 0x031E, IntPtr.Zero, IntPtr.Zero);
+            InvokeWindowProc(ownerRegistration, handle, 0x031A, IntPtr.Zero, IntPtr.Zero);
+            FlushDesktop(window);
+            AssertDwmAttribute(handle, DwmwaSystemBackdropType, DwmTransientWindowBackdrop, "recovered backdrop");
+            using var restored = CaptureResponsivePair(window, backdrop, artifactDirectory, "MainWindow-recovered");
+            Assert(restored.Difference >= 2d, "restored desktop backdrop was still opaque");
+            Console.WriteLine($"Acrylic pixel response after simulated composition loss: {restored.Difference:0.##}");
+
+            // Reproduce a delayed focus grant without relying on desktop focus policy.
+            // Lose the material while WPF already considers this window active.
+            SetPrivateField(ownerRegistration, "_waitingForForeground", true);
+            Assert(DwmSetWindowAttribute(handle, DwmwaSystemBackdropType, ref none, sizeof(int)) >= 0,
+                "unable to simulate an inactive surface");
+            AssertMessageIgnored(ownerRegistration, handle, 0x0021, IntPtr.Zero, IntPtr.Zero, "WM_MOUSEACTIVATE");
+            FlushDesktop(window);
+            AssertDwmAttribute(handle, DwmwaSystemBackdropType, DwmTransientWindowBackdrop, "late focus recovery");
+            Assert(!GetPrivateFieldValue<bool>(ownerRegistration, "_waitingForForeground"),
+                "focus recovery did not stop after foreground was granted");
+            using var focused = CaptureResponsivePair(window, backdrop, artifactDirectory, "MainWindow-foreground");
+            Assert(focused.Difference >= 2d, "late focus left the calendar opaque");
+            Console.WriteLine($"Acrylic pixel response after delayed focus: {focused.Difference:0.##}");
+
             // Event details are now inline. Keep a synthetic owned window here to
             // exercise the native backdrop policy still used by Settings and Add.
-            detailsWindow = new EventDetailsWindow(CreateSyntheticDetailsEvent()) { Owner = window };
+            detailsWindow = new EventDetailsWindow(CreateSyntheticDetailsEvent())
+            {
+                Owner = window, WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = window.Left + window.ActualWidth + detailsGap, Top = window.Top
+            };
             detailsWindow.Show();
             detailsWindow.Activate();
             FlushDesktop(detailsWindow);
@@ -270,8 +334,7 @@ internal static class NativeAcrylicVisualTests
 
     private static bool CanVerifyNativeBackdrop()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)
-            || SystemParameters.HighContrast)
+        if (!ThemeManager.CanUseAcrylic)
         {
             return false;
         }
@@ -825,6 +888,9 @@ internal static class NativeAcrylicVisualTests
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmFlush();
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(

@@ -44,12 +44,27 @@ internal sealed class LocalCalendarEvent
 
 internal sealed class LocalCalendarEventStore
 {
+    private static readonly SemaphoreSlim Changes = new(1, 1);
+
+    public static async Task<bool> UpdateAsync(Func<LocalCalendarEventStore, bool> change)
+    {
+        await Changes.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var store = await LoadAsync().ConfigureAwait(false);
+            if (!change(store)) return false;
+            await store.SaveAsync().ConfigureAwait(false);
+            return true;
+        }
+        finally { Changes.Release(); }
+    }
+
     public List<LocalCalendarEvent> Events { get; set; } = [];
 
     public static async Task<LocalCalendarEventStore> LoadAsync()
     {
         var store = await AtomicJsonFile.LoadAsync(AppPaths.LocalEventsPath, () => new LocalCalendarEventStore(),
-            ex => AppDiagnostics.Log("Restore local events backup", ex));
+            ex => AppDiagnostics.Log("Restore local events backup", ex)).ConfigureAwait(false);
         store.Events ??= [];
         store.Events.RemoveAll(item => item is null);
         return store;
@@ -72,16 +87,5 @@ internal sealed class LocalCalendarEventStore
     public bool Remove(string id)
     {
         return Events.RemoveAll(item => string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase)) > 0;
-    }
-
-    public IReadOnlyList<CalendarEvent> GetEventsFor(DateOnly date)
-    {
-        return Events
-            .Select(localEvent => localEvent.ToCalendarEvent())
-            .Where(calendarEvent => calendarEvent.OccursOn(date))
-            .OrderBy(calendarEvent => calendarEvent.IsAllDay ? 0 : 1)
-            .ThenBy(calendarEvent => calendarEvent.Start)
-            .ThenBy(calendarEvent => calendarEvent.Title, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
     }
 }

@@ -1,8 +1,9 @@
 [CmdletBinding()]
 param(
-    [ValidatePattern('^[a-z0-9]+(?:-[a-z0-9]+)+$')]
+    [ValidateSet('win-x64')]
     [string]$Runtime = "win-x64",
-    [switch]$NoZip,
+    [Alias('NoZip')][switch]$AppOnly,
+    [string]$CompilerPath,
     [ValidatePattern('^[0-9A-Fa-f]{40}$')]
     [string]$SigningCertificateThumbprint,
     [ValidatePattern('^https?://')]
@@ -109,72 +110,43 @@ function Get-CodeSigningCertificate {
     if (-not $certificate.HasPrivateKey) {
         throw "Code-signing certificate '$normalizedThumbprint' does not have an accessible private key."
     }
-    if ($null -eq $certificate.GetRSAPublicKey()) {
+    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($certificate)
+    if ($null -eq $rsa) {
         throw "Code-signing certificate '$normalizedThumbprint' is not RSA. Smart App Control requires RSA signatures."
     }
 
+    $rsa.Dispose()
     return $certificate
-}
-
-function Get-PackageSignableFiles {
-    param([Parameter(Mandatory)][string]$PackageRoot)
-
-    return @(Get-ChildItem -LiteralPath $PackageRoot -File -Recurse |
-        Where-Object { $_.Extension -in @(".exe", ".dll", ".ps1") })
-}
-
-function Assert-PackageSignatures {
-    param([Parameter(Mandatory)][string]$PackageRoot)
-
-    $signableFiles = Get-PackageSignableFiles -PackageRoot $PackageRoot
-    if ($signableFiles.Count -eq 0) {
-        throw "No executable, library, or PowerShell files were found to sign in '$PackageRoot'."
-    }
-
-    foreach ($signableFile in $signableFiles) {
-        $signature = Get-AuthenticodeSignature -LiteralPath $signableFile.FullName
-        if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
-            throw "Invalid Authenticode signature for '$($signableFile.FullName)': $($signature.Status) $($signature.StatusMessage)"
-        }
-        if ($null -eq $signature.SignerCertificate -or $null -eq $signature.SignerCertificate.GetRSAPublicKey()) {
-            throw "'$($signableFile.FullName)' is not signed with an RSA certificate."
-        }
-        if ($null -eq $signature.TimeStamperCertificate) {
-            throw "'$($signableFile.FullName)' is missing an RFC 3161 timestamp."
-        }
-    }
 }
 
 function Sign-PackageFiles {
     param(
-        [Parameter(Mandatory)][string]$PackageRoot,
+        [Parameter(Mandatory)][string[]]$Files,
         [Parameter(Mandatory)][System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate,
         [Parameter(Mandatory)][string]$TimestampUrl
     )
 
-    foreach ($signableFile in (Get-PackageSignableFiles -PackageRoot $PackageRoot)) {
-        $result = Set-AuthenticodeSignature `
-            -LiteralPath $signableFile.FullName `
-            -Certificate $Certificate `
-            -TimestampServer $TimestampUrl `
-            -HashAlgorithm SHA256
-        if ($result.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
-            throw "Signing '$($signableFile.FullName)' failed: $($result.Status) $($result.StatusMessage)"
-        }
+    $signTool = Get-Command signtool.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    $options = @('sign', '/sha1', $Certificate.Thumbprint, '/fd', 'SHA256', '/tr', $TimestampUrl, '/td', 'SHA256')
+    if (-not (Test-Path -LiteralPath "Cert:\CurrentUser\My\$($Certificate.Thumbprint)")) {
+        $options += '/sm'
     }
+    & $signTool.Source @options @Files
+    if ($LASTEXITCODE -ne 0) { throw "SignTool failed with exit code $LASTEXITCODE." }
+    & (Join-Path $PSScriptRoot 'Assert-ReleaseSignature.ps1') -Path $Files
 }
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).ProviderPath
 $projectPath = Join-Path $repoRoot "src\WeekCalendarTray\WeekCalendarTray.csproj"
 $distRoot = Join-Path $repoRoot "dist"
 $publishDir = Join-Path $distRoot "WeekCalendarTray"
-$zipPath = Join-Path $distRoot "WeekCalendarTray-$Runtime.zip"
+$setupPath = Join-Path $distRoot "WeekCalendarTray-Setup-$Runtime.exe"
 $operationId = [Guid]::NewGuid().ToString("N")
 $stageRoot = Join-Path $distRoot ".publish-stage-$operationId"
 $stagedApp = Join-Path $stageRoot "WeekCalendarTray"
-$stagedZip = Join-Path $stageRoot "WeekCalendarTray-$Runtime.zip"
+$stagedSetup = Join-Path $stageRoot "WeekCalendarTray-Setup-$Runtime.exe"
 $publishBackup = Join-Path $distRoot ".publish-backup-$operationId"
-$zipBackup = Join-Path $distRoot ".zip-backup-$operationId.zip"
+$setupBackup = Join-Path $distRoot ".setup-backup-$operationId.exe"
 $signingCertificate = $null
 if (-not [string]::IsNullOrWhiteSpace($SigningCertificateThumbprint)) {
     $signingCertificate = Get-CodeSigningCertificate -Thumbprint $SigningCertificateThumbprint
@@ -182,13 +154,9 @@ if (-not [string]::IsNullOrWhiteSpace($SigningCertificateThumbprint)) {
 
 $requiredSources = @(
     $projectPath,
-    (Join-Path $PSScriptRoot "Install-WeekCalendarTray.ps1"),
-    (Join-Path $PSScriptRoot "Uninstall-WeekCalendarTray.ps1"),
-    (Join-Path $repoRoot "README.md"),
-    (Join-Path $repoRoot "CHANGELOG.md"),
-    (Join-Path $repoRoot "CONTRIBUTING.md"),
-    (Join-Path $repoRoot "docs\RELEASING.md"),
-    (Join-Path $repoRoot "docs\TROUBLESHOOTING.md")
+    (Join-Path $PSScriptRoot "WeekCalendarTray.iss"),
+    (Join-Path $PSScriptRoot "Build-Installer.ps1"),
+    (Join-Path $PSScriptRoot "Assert-ReleaseSignature.ps1")
 )
 
 foreach ($requiredSource in $requiredSources) {
@@ -218,8 +186,8 @@ $publishArguments = @(
 
 $publishPlaced = $false
 $publishBackedUp = $false
-$zipPlaced = $false
-$zipBackedUp = $false
+$setupPlaced = $false
+$setupBackedUp = $false
 $completed = $false
 
 try {
@@ -231,17 +199,6 @@ try {
     Get-ChildItem -LiteralPath $stagedApp -Filter "*.pdb" -File -Recurse -ErrorAction SilentlyContinue |
         Remove-Item -Force
 
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "Install-WeekCalendarTray.ps1") -Destination $stagedApp
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "Uninstall-WeekCalendarTray.ps1") -Destination $stagedApp
-    Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination $stagedApp
-    Copy-Item -LiteralPath (Join-Path $repoRoot "CHANGELOG.md") -Destination $stagedApp
-    Copy-Item -LiteralPath (Join-Path $repoRoot "CONTRIBUTING.md") -Destination $stagedApp
-
-    $stagedDocs = Join-Path $stagedApp "docs"
-    New-Item -ItemType Directory -Path $stagedDocs | Out-Null
-    Copy-Item -LiteralPath (Join-Path $repoRoot "docs\RELEASING.md") -Destination $stagedDocs
-    Copy-Item -LiteralPath (Join-Path $repoRoot "docs\TROUBLESHOOTING.md") -Destination $stagedDocs
-
     $stagedExe = Join-Path $stagedApp "WeekCalendarTray.exe"
     if (-not (Test-Path -LiteralPath $stagedExe -PathType Leaf)) {
         throw "Published package is missing WeekCalendarTray.exe. Existing release output was not replaced."
@@ -251,30 +208,23 @@ try {
         throw "Published WeekCalendarTray.exe is empty. Existing release output was not replaced."
     }
 
-    foreach ($packageFile in @(
-        "Install-WeekCalendarTray.ps1",
-        "Uninstall-WeekCalendarTray.ps1",
-        "README.md",
-        "CHANGELOG.md",
-        "CONTRIBUTING.md",
-        "docs\RELEASING.md",
-        "docs\TROUBLESHOOTING.md"
-    )) {
-        if (-not (Test-Path -LiteralPath (Join-Path $stagedApp $packageFile) -PathType Leaf)) {
-            throw "Published package is missing '$packageFile'. Existing release output was not replaced."
+    if (-not $AppOnly) {
+        if (-not $CompilerPath) { $CompilerPath = & (Join-Path $PSScriptRoot 'Get-SetupCompiler.ps1') -Parent $stageRoot }
+        $installer = Join-Path $PSScriptRoot 'Build-Installer.ps1'
+        $inputs = @{CompilerPath=$CompilerPath; AppSource=$stagedExe; OutputDirectory=$stageRoot}
+        if ($null -eq $signingCertificate) {
+            & $installer @inputs
+        }
+        else {
+            & $installer @inputs -Mode PrepareSigning
+            $uninstaller = Get-ChildItem -LiteralPath (Join-Path $stageRoot 'uninstaller') -File -Filter 'uninst-*.e32.exe'
+            Sign-PackageFiles -Files @($stagedExe, $uninstaller.FullName) -Certificate $signingCertificate -TimestampUrl $TimestampServer
+            & $installer @inputs -Mode EmbedSigned
+            Sign-PackageFiles -Files $stagedSetup -Certificate $signingCertificate -TimestampUrl $TimestampServer
         }
     }
-
-    if ($null -ne $signingCertificate) {
-        Sign-PackageFiles -PackageRoot $stagedApp -Certificate $signingCertificate -TimestampUrl $TimestampServer
-        Assert-PackageSignatures -PackageRoot $stagedApp
-    }
-
-    if (-not $NoZip) {
-        Compress-Archive -Path $stagedApp -DestinationPath $stagedZip
-        if (-not (Test-Path -LiteralPath $stagedZip -PathType Leaf) -or (Get-Item -LiteralPath $stagedZip).Length -le 0) {
-            throw "Staged release zip was not created correctly. Existing release output was not replaced."
-        }
+    elseif ($null -ne $signingCertificate) {
+        Sign-PackageFiles -Files $stagedExe -Certificate $signingCertificate -TimestampUrl $TimestampServer
     }
 
     if (Test-Path -LiteralPath $publishDir) {
@@ -285,14 +235,14 @@ try {
     Move-SafeItem -Source $stagedApp -Destination $publishDir -Parent $distRoot
     $publishPlaced = $true
 
-    if (-not $NoZip) {
-        if (Test-Path -LiteralPath $zipPath) {
-            Move-SafeItem -Source $zipPath -Destination $zipBackup -Parent $distRoot
-            $zipBackedUp = $true
+    if (-not $AppOnly) {
+        if (Test-Path -LiteralPath $setupPath) {
+            Move-SafeItem -Source $setupPath -Destination $setupBackup -Parent $distRoot
+            $setupBackedUp = $true
         }
 
-        Move-SafeItem -Source $stagedZip -Destination $zipPath -Parent $distRoot
-        $zipPlaced = $true
+        Move-SafeItem -Source $stagedSetup -Destination $setupPath -Parent $distRoot
+        $setupPlaced = $true
     }
 
     $completed = $true
@@ -300,11 +250,11 @@ try {
 catch {
     $originalError = $_
     try {
-        if ($zipPlaced) {
-            Remove-SafeFile -Path $zipPath -Parent $distRoot
+        if ($setupPlaced) {
+            Remove-SafeFile -Path $setupPath -Parent $distRoot
         }
-        if ($zipBackedUp -and (Test-Path -LiteralPath $zipBackup)) {
-            Move-SafeItem -Source $zipBackup -Destination $zipPath -Parent $distRoot
+        if ($setupBackedUp -and (Test-Path -LiteralPath $setupBackup)) {
+            Move-SafeItem -Source $setupBackup -Destination $setupPath -Parent $distRoot
         }
         if ($publishPlaced) {
             Remove-SafeDirectory -Path $publishDir -Parent $distRoot
@@ -322,13 +272,13 @@ catch {
 finally {
     if ($completed) {
         Remove-SafeDirectory -Path $publishBackup -Parent $distRoot
-        Remove-SafeFile -Path $zipBackup -Parent $distRoot
+        Remove-SafeFile -Path $setupBackup -Parent $distRoot
     }
 
     Remove-SafeDirectory -Path $stageRoot -Parent $distRoot
 }
 
 Write-Host "Release created at: $publishDir"
-if (-not $NoZip) {
-    Write-Host "Zip created at: $zipPath"
+if (-not $AppOnly) {
+    Write-Host "Setup wizard created at: $setupPath"
 }

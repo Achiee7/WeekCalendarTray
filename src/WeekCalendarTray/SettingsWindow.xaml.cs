@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
@@ -14,6 +16,9 @@ public partial class SettingsWindow : Window
     private readonly PrayerLocationResolver _prayerLocationResolver = new();
     private IcalSubscription? _editingSubscription;
     private PrayerTimesLocation? _resolvedPrayerLocation;
+    private static readonly Lazy<GitHubUpdateClient> Updates = new(() => new GitHubUpdateClient(AppVersion));
+    private static Version AppVersion => typeof(SettingsWindow).Assembly.GetName().Version!;
+    private CancellationTokenSource? _updateCancellation;
     private bool _settingsLoaded;
     private bool _isBusy;
     private bool _isClosed;
@@ -26,6 +31,7 @@ public partial class SettingsWindow : Window
     {
         _syncCoordinator = syncCoordinator;
         InitializeComponent();
+        VersionText.Text = $"Week Calendar Tray  {AppVersion.ToString(3)}";
         SubscriptionsListBox.ItemsSource = _subscriptions;
         Loaded += SettingsWindow_Loaded;
         Closing += SettingsWindow_Closing;
@@ -140,7 +146,7 @@ public partial class SettingsWindow : Window
             return null;
         }
 
-        await _syncCoordinator.SettingsStore.SaveAsync(settings);
+        await _syncCoordinator.SettingsStore.SavePreferencesAsync(settings);
         ThemeManager.SetAppearanceOptions(
             settings.AcrylicEnabled,
             settings.AcrylicOpacityPercent,
@@ -149,8 +155,8 @@ public partial class SettingsWindow : Window
         _savedAcrylicOpacityPercent = settings.AcrylicOpacityPercent;
         _savedThemePreference = themePreference;
         _hasUnsavedAcrylicPreview = false;
-        StartupManager.SetEnabled(startWithWindows);
         _syncCoordinator.NotifySettingsChanged();
+        if (startWithWindows != StartupManager.IsEnabled()) StartupManager.SetEnabled(startWithWindows);
         return prayerStatus;
     }
 
@@ -258,6 +264,11 @@ public partial class SettingsWindow : Window
             var prayerStatus = await SaveSettingsAsync();
             SetStatus(prayerStatus ?? "Settings saved.");
         }
+        catch (StartupConflictException)
+        {
+            StartWithWindowsCheckBox.IsChecked = false;
+            SetStatus("Preferences saved. A different Windows startup command prevented the startup change.");
+        }
         catch (Exception ex)
         {
             AppDiagnostics.Log("Save settings window", ex);
@@ -288,6 +299,11 @@ public partial class SettingsWindow : Window
             var result = await _syncCoordinator.SyncAsync();
             SetStatus(result.Summary);
         }
+        catch (StartupConflictException)
+        {
+            StartWithWindowsCheckBox.IsChecked = false;
+            SetStatus("Preferences saved. A different Windows startup command prevented the startup change.");
+        }
         catch (Exception ex)
         {
             AppDiagnostics.Log("Sync settings window", ex);
@@ -295,6 +311,79 @@ public partial class SettingsWindow : Window
         }
         finally
         {
+            SetBusy(false);
+        }
+    }
+
+    private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryBeginOperation()) return;
+        using var cancellation = new CancellationTokenSource();
+        _updateCancellation = cancellation;
+        try
+        {
+            SetStatus("Checking GitHub for a new release…");
+            var package = await Updates.Value.CheckAsync(cancellation.Token);
+            if (_isClosed) return;
+            if (package is null)
+            {
+                SetStatus("You’re up to date. No newer stable release is available.");
+                return;
+            }
+
+            var picker = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = $"Download Week Calendar Tray {package.Version} ({package.Size / 1048576d:0.#} MB)",
+                FileName = $"WeekCalendarTray-Setup-{package.Version}-win-x64.exe",
+                Filter = "Windows installer (*.exe)|*.exe",
+                DefaultExt = ".exe",
+                OverwritePrompt = false
+            };
+            if (picker.ShowDialog(this) != true || _isClosed)
+            {
+                SetStatus($"Version {package.Version} is available. Download cancelled.");
+                return;
+            }
+
+            if (!string.Equals(Path.GetExtension(picker.FileName), ".exe", StringComparison.OrdinalIgnoreCase)
+                || File.Exists(picker.FileName))
+            {
+                SetStatus("Choose a new file name ending in .exe. Existing files are kept.");
+                return;
+            }
+
+            SetStatus($"Downloading and verifying version {package.Version}… Close Settings to cancel.");
+            await Updates.Value.DownloadAsync(package, picker.FileName, cancellation.Token);
+            if (_isClosed) return;
+            SetStatus($"Version {package.Version} downloaded and verified.");
+            System.Windows.MessageBox.Show(this,
+                $"The installer is ready.\n\n{picker.FileName}\n\n" +
+                "Exit Week Calendar Tray from the tray menu, then open the installer to update. " +
+                "Your calendars and settings will be kept.",
+                "Update downloaded", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus("The update request timed out. Try again later.");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppDiagnostics.Log("Check or download release", ex);
+            SetStatus(ex switch
+            {
+                HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
+                    "GitHub limited the request. Try again later.",
+                HttpRequestException { StatusCode: HttpStatusCode.NotFound } =>
+                    "No published Windows release was found.",
+                HttpRequestException => "Couldn’t reach GitHub. Check your connection and try again.",
+                InvalidDataException or JsonException => "Couldn’t verify the Windows release. No update was installed.",
+                IOException or UnauthorizedAccessException => "Couldn’t save the installer. Try a new file name on a local NTFS drive.",
+                _ => "Couldn’t complete the update check. Try again later."
+            });
+        }
+        finally
+        {
+            _updateCancellation = null;
             SetBusy(false);
         }
     }
@@ -524,6 +613,7 @@ public partial class SettingsWindow : Window
         }
 
         _isBusy = isBusy;
+        UpdateButton.IsEnabled = _settingsLoaded && !isBusy;
         SaveButton.IsEnabled = _settingsLoaded && !isBusy;
         SyncNowButton.IsEnabled = _settingsLoaded && !isBusy;
         FindPrayerLocationButton.IsEnabled = _settingsLoaded && !isBusy;
@@ -601,6 +691,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        _updateCancellation?.Cancel();
         if (_hasUnsavedAcrylicPreview)
         {
             ThemeManager.SetAppearanceOptions(

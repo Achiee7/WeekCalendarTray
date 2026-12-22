@@ -41,6 +41,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private double _persistedPopupHeight = PopupSize.DefaultHeight;
     private bool _applyingLayoutWidth;
     private DispatcherTimer? _popupSizeSaveTimer;
+    private Task _sizeSave = Task.CompletedTask;
 
     private readonly CalendarSyncCoordinator _syncCoordinator;
     private readonly PrayerTimesCalculator _prayerTimesCalculator = new();
@@ -53,6 +54,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private DateOnly _today;
     private DateOnly _visibleMonth;
     private int _eventRefreshVersion;
+    private DateOnly _gridMonth;
+    private DateOnly _gridToday;
+    private DateOnly _firstIndexedDay;
+    private DateOnly _renderedWeek;
+    private Task<CalendarMonthEvents>? _monthEvents;
+    private readonly SemaphoreSlim _monthRead = new(1, 1);
+    private CancellationTokenSource? _pendingRead;
     private bool _keepOpenForChildWindow;
     private Controls.ToolTip? _activeDayPreview;
     private bool _closingChildren;
@@ -105,7 +113,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             var currentDate = DateOnly.FromDateTime(DateTime.Now);
             if (currentDate != _today)
             {
-                RefreshCalendar();
+                if (_selectedDate == _today) ShowToday();
+                else RefreshCalendar();
             }
             if (WeekTimeline.IsVisible) WeekTimeline.RefreshCurrentTime();
             if (DayTimeline.IsVisible) DayTimeline.RefreshCurrentTime();
@@ -132,10 +141,17 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             {
                 CloseDayPreview();
                 CloseTransientWindows();
-                FlushPendingPopupSizeSave();
+                _ = FlushPendingPopupSizeSave();
             }
             if (IsVisible)
             {
+                if (_today != DateOnly.FromDateTime(DateTime.Now))
+                {
+                    if (_selectedDate == _today) ShowToday();
+                    else RefreshCalendar();
+                }
+                else if (_monthEvents is not { IsCompletedSuccessfully: true })
+                    _ = RunUiOperationAsync(RefreshEventsFromCacheAsync);
                 RefreshTimelineViews();
                 if (_prayerTimesEnabled) RefreshPrayerPanel();
                 _uiTimer.Start();
@@ -375,7 +391,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     public string SyncStatusText
     {
         get => _syncStatusText;
-        private set
+        internal set
         {
             if (_syncStatusText == value)
             {
@@ -593,11 +609,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     /// Writes a pending size immediately. The popup hides on deactivation, which is the
     /// common way a drag ends, and the debounce timer would otherwise still be pending.
     /// </summary>
-    private void FlushPendingPopupSizeSave()
+    internal Task FlushPendingPopupSizeSave()
     {
-        if (_popupSizeSaveTimer is not { IsEnabled: true }) return;
-        _popupSizeSaveTimer.Stop();
-        _ = RunUiOperationAsync(SavePopupSizeAsync);
+        if (_popupSizeSaveTimer is { IsEnabled: true })
+        {
+            _popupSizeSaveTimer.Stop();
+            // Capture the WPF dimensions synchronously before OnClosed runs.
+            _sizeSave = AppDiagnostics.RunAsync("Save popup size", SavePopupSizeAsync);
+        }
+        return _sizeSave;
     }
 
     private DispatcherTimer CreatePopupSizeSaveTimer()
@@ -606,7 +626,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            _ = RunUiOperationAsync(SavePopupSizeAsync);
+            _sizeSave = AppDiagnostics.RunAsync("Save popup size", SavePopupSizeAsync);
         };
         return timer;
     }
@@ -625,13 +645,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         height = PopupSize.NormalizeHeight(height);
         if (NearlyEquals(width, _persistedPopupWidth) && NearlyEquals(height, _persistedPopupHeight)) return;
 
-        // Re-read before writing: Settings is the other writer of this document, and a
-        // stale copy here would discard whatever it just saved.
-        var settings = await _syncCoordinator.SettingsStore.LoadAsync();
-        if (_closed) return;
-        settings.PopupWidth = width;
-        settings.PopupHeight = height;
-        await _syncCoordinator.SettingsStore.SaveAsync(settings);
+        await _syncCoordinator.SettingsStore.SavePopupSizeAsync(width, height);
 
         _persistedPopupWidth = width;
         _persistedPopupHeight = height;
@@ -696,6 +710,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
+        if (!_sidePanelExpanded || !IsPrayerPaneActive) return;
         var timeZone = TimeZoneInfo.Local;
         var now = DateTimeOffset.Now;
         var nextPrayer = GetNextPrayer(now, timeZone);
@@ -731,16 +746,13 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private PrayerTime GetNextPrayer(DateTimeOffset now, TimeZoneInfo timeZone)
     {
         var today = DateOnly.FromDateTime(now.LocalDateTime);
-        foreach (var date in new[] { today, today.AddDays(1) })
+        for (var offset = 0; offset <= 1; offset++)
         {
-            var dayPrayerTimes = GetCachedPrayerTimes(date, timeZone);
-            var nextPrayer = dayPrayerTimes.Prayers
-                .Where(IsCountdownPrayer)
-                .FirstOrDefault(prayerTime => prayerTime.Time > now);
-
-            if (nextPrayer is not null)
+            var times = GetCachedPrayerTimes(today.AddDays(offset), timeZone).Prayers;
+            for (var i = 0; i < times.Count; i++)
             {
-                return nextPrayer;
+                var prayer = times[i];
+                if (prayer.Time > now && IsCountdownPrayer(prayer)) return prayer;
             }
         }
 
@@ -779,7 +791,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
                 return;
             }
 
-            _selectedDate = DateOnly.FromDayNumber(dayIndex);
+            var nextDate = DateOnly.FromDayNumber(dayIndex);
+            if (nextDate.Year is < 2 or > 9998) return;
+            _selectedDate = nextDate;
             _visibleMonth = CalendarGridBuilder.FirstDayOfMonth(_selectedDate);
             RefreshCalendar();
             Dispatcher.BeginInvoke(() => WeekTimeline.ScrollToCurrentTime(), DispatcherPriority.Loaded);
@@ -900,15 +914,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         CloseDayPreview();
         CloseEventDetails();
         _today = DateOnly.FromDateTime(DateTime.Now);
-        var grid = CalendarGridBuilder.CreateMonth(_visibleMonth, _selectedDate, _today);
-
-        Weeks.Clear();
-        foreach (var week in grid.Weeks)
+        if (IsMonthView)
         {
-            var days = week.Days
-                .Select(day => new CalendarDayViewModel(day))
-                .ToList();
-            Weeks.Add(new CalendarWeekViewModel(week.IsoWeekNumber, days));
+            if (_gridMonth != _visibleMonth || _gridToday != _today)
+            {
+                var grid = CalendarGridBuilder.CreateMonth(_visibleMonth, _selectedDate, _today);
+                Weeks.Clear();
+                foreach (var week in grid.Weeks)
+                {
+                    var days = week.Days.Select(day => new CalendarDayViewModel(day)).ToList();
+                    Weeks.Add(new CalendarWeekViewModel(week.IsoWeekNumber, days));
+                }
+                _gridMonth = _visibleMonth;
+                _gridToday = _today;
+            }
+            else
+            {
+                foreach (var week in Weeks)
+                foreach (var day in week.Days)
+                    day.UpdateSelection(_selectedDate);
+            }
         }
 
         RefreshOverviewItems();
@@ -930,8 +955,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OnPropertyChanged(nameof(AgendaEmptyText));
         OnPropertyChanged(nameof(AgendaEmptyVisibility));
         RefreshPrayerPanel();
-        RefreshTimelineViews();
-        _ = RunUiOperationAsync(RefreshEventsFromCacheAsync);
+        if (IsVisible) _ = RunUiOperationAsync(RefreshEventsFromCacheAsync);
+        else InvalidateMonthEvents();
     }
 
     private void RefreshOverviewItems()
@@ -969,81 +994,82 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private void InvalidateMonthEvents()
+    {
+        ++_eventRefreshVersion;
+        _pendingRead?.Cancel();
+        _pendingRead?.Dispose();
+        _pendingRead = null;
+        _monthEvents = null;
+        _renderedWeek = default;
+    }
+
+    private async Task ReloadEventsAsync()
+    {
+        InvalidateMonthEvents();
+        if (IsVisible && !_closed) await RefreshEventsFromCacheAsync();
+    }
+
+    private async Task<CalendarMonthEvents> LoadMonthAsync(DateOnly firstDay, CancellationToken token)
+    {
+        // A fast sequence of navigation commands may queue many months. Let the
+        // active read finish, skip superseded requests and load only the last one.
+        await _monthRead.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(() => CalendarMonthEvents.LoadAsync(firstDay, _syncCoordinator.SettingsStore), token)
+                .ConfigureAwait(false);
+        }
+        finally { _monthRead.Release(); }
+    }
+
     private async Task RefreshEventsFromCacheAsync()
     {
-        var refreshVersion = ++_eventRefreshVersion;
-        var selectedDate = _selectedDate;
-        var weekStart = GetWeekStart(selectedDate);
-        var weekDates = Enumerable.Range(0, 7).Select(weekStart.AddDays).ToList();
-        var visibleDays = Weeks
-            .SelectMany(week => week.Days)
-            .ToList();
-
-        var settingsTask = _syncCoordinator.SettingsStore.LoadAsync();
-        var localStoreTask = LocalCalendarEventStore.LoadAsync();
-        var cacheTask = CalendarEventCache.LoadAsync();
-        await Task.WhenAll(settingsTask, localStoreTask, cacheTask);
-        var cache = await cacheTask;
-        var settings = await settingsTask;
-        var localStore = await localStoreTask;
-        var sourceNames = settings.Subscriptions
-            .Where(subscription => !string.IsNullOrWhiteSpace(subscription.Name))
-            .ToDictionary(subscription => subscription.Id, subscription => subscription.Name, StringComparer.OrdinalIgnoreCase);
-        var eventsByDate = visibleDays
-            .Select(day => day.Date)
-            .Distinct()
-            .ToDictionary(date => date, date => MergeEvents(
-                ApplyCalendarNames(cache.GetEventsFor(date), sourceNames),
-                localStore.GetEventsFor(date)));
-
-        var selectedEvents = eventsByDate.TryGetValue(selectedDate, out var cachedSelectedEvents)
-            ? cachedSelectedEvents
-            : MergeEvents(ApplyCalendarNames(cache.GetEventsFor(selectedDate), sourceNames), localStore.GetEventsFor(selectedDate));
-        var weekEvents = weekDates
-            .SelectMany(date => eventsByDate.TryGetValue(date, out var cachedEvents)
-                ? cachedEvents
-                : MergeEvents(ApplyCalendarNames(cache.GetEventsFor(date), sourceNames), localStore.GetEventsFor(date)))
-            .GroupBy(calendarEvent => new
-            {
-                calendarEvent.SourceId,
-                calendarEvent.Id,
-                calendarEvent.Start,
-                calendarEvent.End
-            })
-            .Select(group => group.First())
-            .OrderBy(calendarEvent => calendarEvent.IsAllDay ? 0 : 1)
-            .ThenBy(calendarEvent => calendarEvent.Start)
-            .ThenBy(calendarEvent => calendarEvent.Title, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-
-        await Dispatcher.InvokeAsync(() =>
+        if (_closed || !IsVisible) return;
+        var firstDay = CalendarGridBuilder.FirstVisibleDay(_selectedDate);
+        if (_firstIndexedDay != firstDay || _monthEvents is not { IsCanceled: false, IsFaulted: false })
         {
-            if (_closed || refreshVersion != _eventRefreshVersion)
-            {
-                return;
-            }
-
-            foreach (var day in visibleDays)
-            {
-                day.UpdateEvents(
-                    eventsByDate[day.Date],
-                    settings.ShowEventIndicators,
-                    settings.ShowEventPreviewOnHover);
-            }
-
+            InvalidateMonthEvents();
+            _firstIndexedDay = firstDay;
+            _pendingRead = new CancellationTokenSource();
+            _monthEvents = LoadMonthAsync(firstDay, _pendingRead.Token);
             SelectedDayEvents.Clear();
-            foreach (var calendarEvent in selectedEvents)
-            {
-                SelectedDayEvents.Add(new CalendarEventViewModel(calendarEvent));
-            }
-
-            _dayTimelineEvents = SelectedDayEvents.ToList();
-            _weekTimelineEvents = weekEvents.Select(calendarEvent => new CalendarEventViewModel(calendarEvent)).ToList();
+            _dayTimelineEvents = [];
+            _weekTimelineEvents = [];
             RefreshTimelineViews();
-            OnPropertyChanged(nameof(AgendaEmptyText));
-            OnPropertyChanged(nameof(AgendaEmptyVisibility));
-            OnPropertyChanged(nameof(DayListEmptyVisibility));
-        });
+        }
+
+        var version = ++_eventRefreshVersion;
+        var events = await _monthEvents;
+        if (Dispatcher.CheckAccess()) ApplyEvents(events, version);
+        else await Dispatcher.InvokeAsync(() => ApplyEvents(events, version));
+    }
+
+    private void ApplyEvents(CalendarMonthEvents events, int version)
+    {
+        if (_closed || version != _eventRefreshVersion) return;
+        if (IsMonthView)
+        {
+            foreach (var week in Weeks)
+            foreach (var day in week.Days)
+                day.UpdateEvents(events.ForDay(day.Date), events.ShowIndicators, events.ShowPreviews);
+        }
+
+        SelectedDayEvents.Clear();
+        foreach (var item in events.ForDay(_selectedDate))
+            SelectedDayEvents.Add(new CalendarEventViewModel(item));
+
+        _dayTimelineEvents = SelectedDayEvents.ToArray();
+        var weekStart = GetWeekStart(_selectedDate);
+        if (IsWeekView && _renderedWeek != weekStart)
+        {
+            _weekTimelineEvents = events.ForWeek(weekStart);
+            _renderedWeek = weekStart;
+        }
+        RefreshTimelineViews();
+        OnPropertyChanged(nameof(AgendaEmptyText));
+        OnPropertyChanged(nameof(AgendaEmptyVisibility));
+        OnPropertyChanged(nameof(DayListEmptyVisibility));
     }
 
     private void RefreshTimelineViews()
@@ -1081,8 +1107,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         SyncStatusText = "Syncing calendars...";
         var result = await _syncCoordinator.SyncAsync();
-        SyncStatusText = result.Summary;
-        await RefreshEventsFromCacheAsync();
+        if (!_closed) SyncStatusText = result.Summary;
     }
 
     private async Task OpenAddEventAsync()
@@ -1101,11 +1126,14 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (wasSaved && addEventWindow.CreatedEvent is { } localEvent)
         {
-            var store = await LocalCalendarEventStore.LoadAsync();
-            store.Add(localEvent);
-            await store.SaveAsync();
+            await LocalCalendarEventStore.UpdateAsync(store =>
+            {
+                store.Add(localEvent);
+                return true;
+            });
+            if (_closed) return;
             SyncStatusText = "Local event added.";
-            await RefreshEventsFromCacheAsync();
+            await ReloadEventsAsync();
         }
 
         if (IsVisible)
@@ -1220,16 +1248,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             return;
         }
 
-        var store = await LocalCalendarEventStore.LoadAsync();
-        if (!store.Remove(calendarEvent.Id))
-        {
-            return;
-        }
-
-        await store.SaveAsync();
+        if (!await LocalCalendarEventStore.UpdateAsync(store => store.Remove(calendarEvent.Id)) || _closed) return;
         SyncStatusText = "Local event deleted.";
         SetSidePaneMode(SidePaneMode.Day);
-        await RefreshEventsFromCacheAsync();
+        await ReloadEventsAsync();
     }
 
     private void NavigateEvent_Click(object sender, RoutedEventArgs e) =>
@@ -1305,29 +1327,6 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         OpenSettings();
     }
 
-    private static IReadOnlyList<CalendarEvent> MergeEvents(
-        IReadOnlyList<CalendarEvent> syncedEvents,
-        IReadOnlyList<CalendarEvent> localEvents)
-    {
-        return syncedEvents
-            .Concat(localEvents)
-            .OrderBy(calendarEvent => calendarEvent.IsAllDay ? 0 : 1)
-            .ThenBy(calendarEvent => calendarEvent.Start)
-            .ThenBy(calendarEvent => calendarEvent.Title, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-    }
-
-    private static IReadOnlyList<CalendarEvent> ApplyCalendarNames(
-        IReadOnlyList<CalendarEvent> events,
-        IReadOnlyDictionary<string, string> sourceNames)
-    {
-        return events
-            .Select(calendarEvent => sourceNames.TryGetValue(calendarEvent.SourceId, out var sourceName)
-                ? calendarEvent with { SourceName = sourceName }
-                : calendarEvent)
-            .ToList();
-    }
-
     private static int GetDecadeStart(int year)
     {
         return year - (year % 10);
@@ -1336,7 +1335,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void SyncCoordinator_EventsChanged(object? sender, EventArgs e)
     {
         if (_closed || Dispatcher.HasShutdownStarted) return;
-        _ = Dispatcher.InvokeAsync(() => _ = RunUiOperationAsync(RefreshEventsFromCacheAsync));
+        _ = Dispatcher.InvokeAsync(() => _ = RunUiOperationAsync(ReloadEventsAsync));
     }
 
     private void SyncCoordinator_SettingsChanged(object? sender, EventArgs e)
@@ -1345,7 +1344,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _ = Dispatcher.InvokeAsync(() => _ = RunUiOperationAsync(async () =>
         {
             await LoadPrayerSettingsAsync();
-            await RefreshEventsFromCacheAsync();
+            await ReloadEventsAsync();
         }));
     }
 
@@ -1376,7 +1375,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _closed = true;
         CloseDayPreview();
         CloseTransientWindows();
-        ++_eventRefreshVersion;
+        InvalidateMonthEvents();
+        _popupSizeSaveTimer?.Stop();
         _uiTimer.Stop();
         _syncCoordinator.EventsChanged -= SyncCoordinator_EventsChanged;
         _syncCoordinator.SettingsChanged -= SyncCoordinator_SettingsChanged;
@@ -1385,6 +1385,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     protected override void OnClosing(CancelEventArgs e)
     {
+        _ = FlushPendingPopupSizeSave();
         CloseDayPreview();
         CloseTransientWindows();
         base.OnClosing(e);

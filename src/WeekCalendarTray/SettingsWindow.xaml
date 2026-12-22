@@ -295,13 +295,15 @@
                                Foreground="{DynamicResource MutedTextBrush}"
                                FontFamily="Segoe UI"
                                FontSize="12"
-                               Text="Calendar and display preferences for this Windows user." />
+                               x:Name="VersionText" />
                 </StackPanel>
                 <Button Grid.Column="1"
                         Width="30"
                         Height="30"
+                        Padding="0"
+                        AutomationProperties.Name="Close settings"
                         Click="Close_Click"
-                        Content="x" />
+                        Content="&#x2715;" />
             </Grid>
 
             <Border Grid.Row="1"
@@ -623,6 +625,13 @@
                            TextTrimming="CharacterEllipsis"
                            TextWrapping="Wrap"
                            ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                <Button x:Name="UpdateButton"
+                        Grid.Row="1"
+                        Margin="0,8,0,0"
+                        HorizontalAlignment="Left"
+                        IsEnabled="False"
+                        Click="CheckForUpdates_Click"
+                        Content="Check for updates" />
                 <StackPanel Grid.Row="1"
                             Margin="0,8,0,0"
                             HorizontalAlignment="Right"

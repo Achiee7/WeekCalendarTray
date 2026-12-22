@@ -8,6 +8,8 @@ internal sealed class SyncResult
 
     public List<string> Messages { get; } = [];
 
+    public bool NoSubscriptions { get; set; }
+
     public bool HasErrors { get; set; }
 
     public string Summary

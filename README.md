@@ -2,17 +2,7 @@
 
 Week Calendar Tray is a lightweight Windows tray calendar with ISO week numbers, local events, read-only iCal/ICS subscriptions, and optional locally calculated prayer times. It runs beside the Windows clock and opens its own popup; it does not replace the built-in Windows calendar flyout.
 
-The current version is **1.4.1**, following the merged 1.3.0 resizing update.
-
-Version 1.4.0 unifies the expanded day agenda, prayer times, and event details in one side pane. The main calendar switches between Month and a scrollable Week timeline. `Today` returns to the current date without changing between Month and Week.
-
-Performance refinements skip unchanged timeline renders, release hidden timeline visuals, reuse current-time markers and tray icons, and cache prayer timetables and notification settings. Notification polling stops when disabled. Only a visible Prayer pane needs a one-second UI timer; other open views use a 30-second check and the UI timer stops when hidden.
-
-The `Glass tint` percentage controls the app's added tint, not the total opacity of Windows Desktop Acrylic. Windows supplies its own blur/material underneath. At low settings, buttons and grouped surfaces now follow the slider instead of retaining 76-82% minimum tint levels. Text and event colors remain opaque.
-
-Version 1.2.2 prepares glass before the tray window is shown and re-creates the native backdrop once after opening. This corrects the solid first-open appearance without requiring prayer-panel or event interaction. The opacity slider now ranges from 20% to 95%, with the existing 75% default unchanged. First-open desktop pixel checks passed at 20% and 75% across three openings each.
-
-Version 1.2.1 addresses the calendar turning solid when an event-details window receives focus. Borderless glass windows retain their active backdrop presentation without taking keyboard focus from another window. The native presentation hook is removed when glass is disabled or the window closes. Windows accessibility and platform fallback behavior still apply.
+This source tree builds **1.5.0**. Published Windows packages are on [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). Install locally so Windows can load the application even if a network share disconnects.
 
 ## Features
 
@@ -30,49 +20,34 @@ Version 1.2.1 addresses the calendar turning solid when an event-details window 
 - Optionally displays locally calculated prayer times, a next-prayer countdown, and tray notifications.
 - Starts as a single tray instance and records rotating metadata-only diagnostic logs.
 
-## 1.2.0 UI Changes
+## Appearance and performance
 
-Version 1.2.0 makes native backdrop initialization deterministic, adds a cleaner Settings layout, provides `System`, `Light`, and `Dark` theme modes, improves tooltip placement, and makes event-details lifetime, focus, and long-content layout predictable. `System` is the default theme mode and follows the Windows app theme.
+Settings offers System, Light and Dark themes. Windows supplies the accent color. The glass tint slider adjusts the surface from 20% to 95% while text, icons and calendar colors stay fully visible. Changes preview immediately. Save keeps them and Close restores the previous appearance.
 
-“Glass” here means Windows desktop composition with backdrop, blur/tint, controlled opacity, and a fallback. It can evoke a glass surface, but it is not an exact implementation of Apple’s refractive Liquid Glass rendering. The opacity setting affects window surfaces, not text, icons, event content, or control opacity.
+On supported Windows 11 desktops, the popup restores the native acrylic backdrop when it opens and after Windows changes display or composition state. With Transparency effects off, high contrast on or acrylic unavailable, the window uses a solid surface.
 
-All three theme modes use the current Windows accent color for general application emphasis. Windows accent does not replace calendar identity colors: agenda accents and segmented day indicators continue using their stable per-source colors. Glass surface opacity defaults to 75% and can be adjusted from 20% through 95%.
-
-Theme, glass, and opacity changes preview immediately in Settings. `Save` persists the selected appearance; `Close` without saving restores the previously saved appearance.
-
-The Release build completed with zero warnings and errors, and both smoke-test executables passed. UI coverage includes 20 native-handle popup reopen cycles, singleton detail-window lifecycle, tooltip geometry and dismissal, long detail/footer layout, theme forcing and persistence, invalid-theme fallback, and accent contrast. Dark and light Settings screenshots were reviewed, including the custom-themed scrollbars.
-
-Live theme and opacity preview, Close reversion, the theme dropdown, and scrolled prayer settings also passed automated checks. The native desktop pixel test was skipped because screen capture could not see the synthetic backdrop. Actual blur, display sleep/resume, Remote Desktop, scaling/display changes, Windows 10 fallback, and historical native crash resolution remain unverified for this release.
+The calendar indexes the six visible weeks in one pass. Selecting a different day in the same month reuses the index. The hidden popup stops its clock and defers event updates until reopened. A one-second countdown runs only in the open Prayer pane.
 
 ## Requirements
 
 - Windows 10 or Windows 11 on x64 hardware.
 - No .NET installation is needed for the packaged self-contained build.
 - The .NET 8 SDK is required only when building from source.
-- Internet access is required for iCal synchronization and typed-location geocoding.
+- Internet access is required for iCal synchronization, typed-location geocoding and manual update checks.
 
 ## Install
 
-Prefer the per-user installation instead of running `WeekCalendarTray.exe` from a network share. Extract the release zip to a local folder, open PowerShell in the extracted `WeekCalendarTray` folder, and run:
+1. Download **WeekCalendarTray-Setup-win-x64.exe** from [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases) once a 1.5.0 or later release is available. If the calendar is running, choose **Exit** from its tray menu.
+2. Open the installer and choose a writable local folder. The default is `%LOCALAPPDATA%\WeekCalendarTray\App`. Setup installs for the current Windows user without an administrator prompt.
+3. Review **Start when I sign in**, select **Install** and leave **Open Week Calendar Tray** checked to start the app. You can reopen it from the Start menu.
 
-```powershell
-.\Install-WeekCalendarTray.ps1
-```
+Windows may place the tray icon in the overflow area. You can keep it visible in Windows taskbar settings. To move an existing wizard installation, uninstall it first, then choose the new folder in Setup. Your calendar data stays in your Windows profile.
 
-The installer stages the package before replacing an existing installation, installs to `%LOCALAPPDATA%\WeekCalendarTray\App`, creates a Start Menu shortcut, and launches the app. It enables Start with Windows by default.
+## Check for updates
 
-Useful install options:
+In Settings, select **Check for updates**. This sends the app version and no calendar data to [GitHub's latest release endpoint](https://docs.github.com/en/rest/releases/releases#get-the-latest-release). There is no background update polling. The source build can be newer than the latest published release.
 
-```powershell
-# Keep the existing Start with Windows choice during an update.
-.\Install-WeekCalendarTray.ps1 -PreserveStartup
-
-# Disable Start with Windows, or install without launching.
-.\Install-WeekCalendarTray.ps1 -NoStartup
-.\Install-WeekCalendarTray.ps1 -NoLaunch
-```
-
-Windows may initially place the tray icon in the overflow area. Use Windows taskbar settings to keep it visible if desired.
+When an update is available, choose a new file name on a local NTFS drive. The app verifies the installer's size and SHA-256 digest against GitHub and preserves the Windows internet zone mark. Closing Settings cancels the download. Exit the calendar from its tray menu and open the saved installer to finish the update. Setup remembers the previous installation folder and reads your current startup preference.
 
 ## Use Calendars
 
@@ -93,7 +68,7 @@ Prayer times are then calculated locally from the saved coordinates by a custom 
 The app stores per-user data in these locations:
 
 - `%APPDATA%\WeekCalendarTray`: settings, private iCal links, synced-event cache, and local events.
-- `%LOCALAPPDATA%\WeekCalendarTray\App`: installed application files.
+- `%LOCALAPPDATA%\WeekCalendarTray\App` is the default location for installed application files.
 - `%LOCALAPPDATA%\WeekCalendarTray\Logs`: rotating metadata-only diagnostic logs.
 
 Settings and local data are written through backup-aware persistence. Invalid data is retained as `.corrupt-*` evidence where possible instead of being silently overwritten. Diagnostics omit calendar URLs, event contents, coordinates, and other private payloads by design. Native process failures may appear only in Windows Event Viewer.
@@ -114,7 +89,7 @@ dotnet run --project .\tests\WeekCalendarTray.UiTests\WeekCalendarTray.UiTests.c
 dotnet run --project .\src\WeekCalendarTray\WeekCalendarTray.csproj -c Release --no-build
 ```
 
-The smoke tests are a console executable, not a `dotnet test` project.
+The tests are console executables. To check GitHub and test any newer installer in a temporary directory, append `-- --check-github` to the core smoke command. To test composited pixels on an interactive desktop, append `--native-first-open --native-visual` after the UI artifacts argument. If Windows denies foreground access to the first-open test, add `--interactive-focus` and click the test popup when prompted. These checks are optional.
 
 Create a staged self-contained release package with:
 
@@ -122,17 +97,11 @@ Create a staged self-contained release package with:
 .\scripts\Publish-Release.ps1
 ```
 
-Output is written to `dist\WeekCalendarTray` and `dist\WeekCalendarTray-win-x64.zip` only after staging and package checks succeed. The zip contains a top-level `WeekCalendarTray` folder. See [Contributing](CONTRIBUTING.md) and [Releasing](docs/RELEASING.md) for the full workflows.
+The script builds `dist\WeekCalendarTray-Setup-win-x64.exe`. It obtains a checksum-pinned [portable Inno Setup compiler](https://jrsoftware.org/inno-setup/downloads) in its temporary staging directory. To use your own compiler, pass `-CompilerPath` with the path to `ISCC.exe`. See [Contributing](CONTRIBUTING.md) and [Releasing](docs/RELEASING.md) for test and signing instructions.
 
 ## Uninstall
 
-Run the uninstall script from the release package or installed app folder:
-
-```powershell
-.\Uninstall-WeekCalendarTray.ps1
-```
-
-Settings, local events, caches, and logs are retained by default. Add `-RemoveUserData` to remove those per-user files as well.
+Exit the calendar from its tray menu. In **Windows Settings → Apps**, find **Week Calendar Tray** and choose **Uninstall**. Settings, local events, caches and logs stay in your profile.
 
 ## Limitations
 
@@ -142,7 +111,7 @@ Settings, local events, caches, and logs are retained by default. Add `-RemoveUs
 - Prayer times are a local approximation, not a live timetable service.
 - Prayer calculations use the PC timezone, so coordinates in another timezone can produce incorrect local times.
 - Windows-native glass is platform-specific and does not reproduce Apple Liquid Glass refraction exactly.
-- Version 1.2.0 has not yet been validated across display sleep/resume, Remote Desktop, or scaling/display transitions.
+- Physical sleep/resume, Remote Desktop and mixed-DPI transitions require testing on the target system.
 - Release packages target `win-x64`. New official tagged releases are Authenticode-signed with an RSA certificate and timestamped before publication. Builds from source and non-release CI artifacts are not official releases and might be unsigned.
 - Native crash reports observed while running from a network share cannot be declared fixed without longer local-install observation.
 

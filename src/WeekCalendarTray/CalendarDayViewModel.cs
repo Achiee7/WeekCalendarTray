@@ -27,7 +27,15 @@ public sealed class CalendarDayViewModel(CalendarDay day) : INotifyPropertyChang
 
     public bool IsToday => day.IsToday;
 
-    public bool IsSelected => day.IsSelected;
+    public bool IsSelected { get; private set; } = day.IsSelected;
+
+    internal void UpdateSelection(DateOnly date)
+    {
+        var selected = Date == date;
+        if (selected == IsSelected) return;
+        IsSelected = selected;
+        OnPropertyChanged(nameof(IsSelected));
+    }
 
     public IReadOnlyList<Media.Brush> EventIndicatorBrushes => _eventIndicatorBrushes;
 
@@ -63,8 +71,10 @@ public sealed class CalendarDayViewModel(CalendarDay day) : INotifyPropertyChang
         bool showEventIndicators,
         bool showEventPreviewOnHover)
     {
+        if (ReferenceEquals(_events, events) && _showEventIndicators == showEventIndicators
+            && _showEventPreviewOnHover == showEventPreviewOnHover) return;
         _events = events;
-        _eventIndicatorBrushes = events
+        _eventIndicatorBrushes = events.Count == 0 ? [] : events
             .Select(calendarEvent => calendarEvent.SourceId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(sourceId => sourceId, StringComparer.OrdinalIgnoreCase)

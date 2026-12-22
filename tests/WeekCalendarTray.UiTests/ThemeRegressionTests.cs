@@ -17,10 +17,26 @@ internal static class ThemeRegressionTests
                 "acrylic opacity did not clamp to its minimum");
             Program.Assert(!ThemeManager.IsLightTheme, "Dark preference did not force the dark theme");
             var lowAlpha = ResourceBrush("GroupSurfaceBrush").Color.A;
+            var textBrush = ResourceBrush("PrimaryTextBrush");
+            var refreshCount = 0;
+            void CountRefresh(object? sender, EventArgs args) => refreshCount++;
+            ThemeManager.ThemeChanged += CountRefresh;
+            try
+            {
+                for (var tint = 95; tint >= 20; tint -= 5) ThemeManager.SetAcrylicOpacity(tint);
+                Program.Assert(refreshCount == 0 && ReferenceEquals(textBrush, ResourceBrush("PrimaryTextBrush")),
+                    "tint preview recreated the palette or invalidated timeline layouts");
+            }
+            finally { ThemeManager.ThemeChanged -= CountRefresh; }
             Program.Assert(ThemeManager.AcrylicOpacityPercent == 20, "minimum opacity must be 20 percent");
             foreach (var theme in new[] { AppThemePreference.Light, AppThemePreference.Dark })
             {
                 ThemeManager.SetAppearanceOptions(true, 20, theme);
+                if (!ThemeManager.CanUseAcrylic)
+                {
+                    Program.Assert(ResourceBrush("GroupSurfaceBrush").Color.A == 255, "fallback needs opaque groups");
+                    continue;
+                }
                 Program.Assert(ResourceBrush("GroupSurfaceBrush").Color.A == 102,
                     "low glass tint retained an opaque group-surface floor");
                 Program.Assert(ResourceBrush("InputBackgroundBrush").Color.A < 128,
@@ -34,7 +50,7 @@ internal static class ThemeRegressionTests
                 "acrylic opacity did not clamp to its maximum");
             Program.Assert(ThemeManager.IsLightTheme, "Light preference did not force the light theme");
             var highAlpha = ResourceBrush("GroupSurfaceBrush").Color.A;
-            Program.Assert(lowAlpha < highAlpha, "acrylic tint resources did not respond to opacity changes");
+            Program.Assert(!ThemeManager.CanUseAcrylic || lowAlpha < highAlpha, "acrylic tint resources did not respond to opacity changes");
 
             var accent = ResourceBrush("AccentBrush").Color;
             var accentText = ResourceBrush("AccentTextBrush").Color;

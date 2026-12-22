@@ -2,6 +2,26 @@
 
 All notable changes to Week Calendar Tray are documented here. The format follows Keep a Changelog, and releases use semantic versioning.
 
+## [1.5.0] - Unreleased
+
+### Added
+
+- Settings shows the installed version and offers an on-demand GitHub update check with a verified Windows installer download.
+- Added a per-user Windows wizard with a local folder picker, startup choice, Start menu shortcut, upgrades and removal from Windows Settings. Tagged releases sign the app, uninstaller and setup wizard.
+
+### Fixed
+
+- Restore acrylic after composition, session, DPI and display changes. Respect Windows Transparency effects and clean up native hooks on close.
+- Keep diagnostics independent of stack-trace loading and avoid finalizer-thread file access. Cancel active sync safely on exit.
+- Preserve local events and popup size when saves overlap. Hide disabled calendars immediately and retain cached entries when a feed fails.
+- Handle daylight-saving changes, date-only events, timed midnight appointments and navigation near the supported year limits.
+- Correct the native visual tests for secondary displays and the unified side pane.
+
+### Changed
+
+- Reuse the month grid, index appointments once per visible month, limit recurrence expansion, and avoid cache rewrites for unchanged data.
+- Keep feed parsing off the UI thread, skip hidden popup refreshes and limit theme updates during glass tint changes.
+
 ## [1.4.1] - 2026-09-15
 
 ### Fixed

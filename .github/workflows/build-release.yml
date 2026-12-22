@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
 
@@ -68,18 +68,33 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Publish Windows package
+      - name: Build and test the Windows setup wizard
         shell: pwsh
-        run: .\scripts\Publish-Release.ps1 -Runtime win-x64
+        run: |
+          $compiler = .\scripts\Get-SetupCompiler.ps1
+          .\scripts\Publish-Release.ps1 -CompilerPath $compiler
+          .\scripts\Test-Installer.ps1 -CompilerPath $compiler -AppSource .\dist\WeekCalendarTray\WeekCalendarTray.exe
+          dotnet run --project .\tests\WeekCalendarTray.SmokeTests -c Release --no-build -- --installer=dist\WeekCalendarTray-Setup-win-x64.exe
 
-      - name: Upload package artifact
+      - name: Upload unsigned setup for testing
+        if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v7
         with:
           name: week-calendar-tray-win-x64-unsigned
-          path: dist/WeekCalendarTray-win-x64.zip
+          path: dist/WeekCalendarTray-Setup-win-x64.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+      - name: Stage application for signing
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-application
+          path: dist/WeekCalendarTray/WeekCalendarTray.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   sign:
     name: Sign release package
@@ -92,15 +107,23 @@ jobs:
       id-token: write
 
     steps:
-      - name: Download unsigned package
+      - name: Check out the tagged installer scripts
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the tested application
         uses: actions/download-artifact@v8
         with:
-          name: week-calendar-tray-win-x64-unsigned
-          path: signing-input
+          name: unsigned-application
+          path: signing-input/app
 
-      - name: Extract package
+      - name: Prepare the uninstaller for signing
         shell: pwsh
-        run: Expand-Archive -LiteralPath .\signing-input\WeekCalendarTray-win-x64.zip -DestinationPath .\signing-output
+        run: |
+          $compiler = .\scripts\Get-SetupCompiler.ps1
+          "ISCC_PATH=$compiler" >> $env:GITHUB_ENV
+          .\scripts\Build-Installer.ps1 -CompilerPath $compiler -AppSource .\signing-input\app\WeekCalendarTray.exe -OutputDirectory .\signing-input -Mode PrepareSigning
 
       - name: Sign in to Azure using OpenID Connect
         uses: azure/login@v3
@@ -109,50 +132,45 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Sign shipped executables, libraries, and scripts
+      - name: Sign the application and uninstaller
         uses: azure/artifact-signing-action@v2
         with:
           endpoint: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
           signing-account-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
           certificate-profile-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME }}
-          files-folder: ${{ github.workspace }}\signing-output\WeekCalendarTray
-          files-folder-filter: exe,dll,ps1
+          files-folder: ${{ github.workspace }}\signing-input
+          files-folder-filter: exe
           files-folder-recurse: true
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
 
-      - name: Verify every shipped Authenticode signature
+      - name: Verify signatures and embed both signed files
         shell: pwsh
-        run: |
-          $files = @(Get-ChildItem -LiteralPath .\signing-output\WeekCalendarTray -File -Recurse |
-            Where-Object { $_.Extension -in @('.exe', '.dll', '.ps1') })
-          if ($files.Count -eq 0) {
-            throw 'The release package contains no signable files.'
-          }
+        run: .\scripts\Build-Installer.ps1 -CompilerPath $env:ISCC_PATH -AppSource .\signing-input\app\WeekCalendarTray.exe -OutputDirectory .\signing-input -Mode EmbedSigned
 
-          foreach ($file in $files) {
-            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
-            if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
-              throw "Invalid signature for '$($file.FullName)': $($signature.Status) $($signature.StatusMessage)"
-            }
-            if ($null -eq $signature.SignerCertificate -or $null -eq $signature.SignerCertificate.GetRSAPublicKey()) {
-              throw "'$($file.FullName)' is not signed with RSA."
-            }
-            if ($null -eq $signature.TimeStamperCertificate) {
-              throw "'$($file.FullName)' is missing an RFC 3161 timestamp."
-            }
-          }
+      - name: Sign the setup wizard
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ secrets.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ secrets.AZURE_ARTIFACT_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          files-folder: ${{ github.workspace }}\signing-input
+          files-folder-filter: exe
+          files-folder-recurse: false
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
 
-      - name: Create signed release archive
+      - name: Verify the setup signature and timestamp
         shell: pwsh
-        run: Compress-Archive -LiteralPath .\signing-output\WeekCalendarTray -DestinationPath .\signing-output\WeekCalendarTray-win-x64.zip
+        run: .\scripts\Assert-ReleaseSignature.ps1 -Path .\signing-input\WeekCalendarTray-Setup-win-x64.exe
 
       - name: Upload signed package artifact
         uses: actions/upload-artifact@v7
         with:
           name: week-calendar-tray-win-x64
-          path: signing-output/WeekCalendarTray-win-x64.zip
+          path: signing-input/WeekCalendarTray-Setup-win-x64.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
@@ -177,18 +195,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $asset = ".\release-assets\WeekCalendarTray-win-x64.zip"
+          $asset = ".\release-assets\WeekCalendarTray-Setup-win-x64.exe"
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:GITHUB_REF_NAME $asset `
               --repo $env:GITHUB_REPOSITORY `
               --clobber
           } else {
+            $options = @()
+            if ($env:GITHUB_REF_NAME.Contains('-')) { $options += '--prerelease' }
             gh release create $env:GITHUB_REF_NAME $asset `
               --repo $env:GITHUB_REPOSITORY `
               --verify-tag `
               --generate-notes `
-              --title "Week Calendar Tray $env:GITHUB_REF_NAME"
+              --title "Week Calendar Tray $env:GITHUB_REF_NAME" @options
           }
 
           if ($LASTEXITCODE -ne 0) {

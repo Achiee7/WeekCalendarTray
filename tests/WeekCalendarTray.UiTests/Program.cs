@@ -49,11 +49,12 @@ internal static class Program
             ThemeManager.Initialize();
             WaitForThemeInitialization();
             TestCalendarDayColorsAndToggles();
+            Task.Run(StabilityTests.RunAsync).GetAwaiter().GetResult();
             ThemeRegressionTests.Run();
             PerformanceRegressionTests.Run();
             TimelineViewTests.Run(artifactDirectory);
             if (args.Contains("--native-first-open", StringComparer.OrdinalIgnoreCase))
-                NativeAcrylicVisualTests.RunFirstOpen(artifactDirectory);
+                NativeAcrylicVisualTests.RunFirstOpen(artifactDirectory, args.Contains("--interactive-focus"));
 
             using var coordinator = new CalendarSyncCoordinator();
             mainWindow = new MainWindow(coordinator);
@@ -255,6 +256,8 @@ internal static class Program
                     $"popup reopen {index + 1} did not have native transient-window backdrop state");
             }
             popup.Hide();
+            Assert(GetPrivateField<System.Windows.Threading.DispatcherTimer>(popup, "_uiTimer") is { IsEnabled: false },
+                "the hidden popup retained its UI clock");
         }
 
         InvokePrivate(controller, "ShowPopup", false);
@@ -420,6 +423,7 @@ internal static class Program
         AssertNoOverlap(window.PrayerLocationStatusText, window.StatusText, root, "location status", "settings status");
         AssertNoOverlap(window.StatusText, window.SaveButton, root, "settings status", "Save button");
         AssertNoOverlap(window.StatusText, window.SyncNowButton, root, "settings status", "Sync button");
+        AssertNoOverlap(window.UpdateButton, window.SaveButton, root, "Update button", "Save button");
         AssertNoOverlap(window.SaveButton, window.SyncNowButton, root, "Save button", "Sync button");
     }
 
@@ -457,8 +461,7 @@ internal static class Program
 
         var handle = new WindowInteropHelper(window).Handle;
         var backdrop = 0;
-        var requiresNativeBackdrop = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)
-            && !SystemParameters.HighContrast
+        var requiresNativeBackdrop = ThemeManager.CanUseAcrylic
             && TryIsDwmCompositionEnabled()
             && TryGetBackdrop(handle, out backdrop);
         if (requiresNativeBackdrop)
@@ -747,30 +750,24 @@ internal static class Program
 
     private static void WaitForThemeInitialization()
     {
-        var property = typeof(ThemeManager).GetProperty(
-            "InitializationReady",
-            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-        if (property?.GetValue(null) is Task initialization)
+        var initialization = ThemeManager.Initialization;
+        if (!initialization.IsCompleted)
         {
-            if (!initialization.IsCompleted)
-            {
-                var frame = new System.Windows.Threading.DispatcherFrame();
-                _ = initialization.ContinueWith(
-                    _ => WpfApplication.Current.Dispatcher.BeginInvoke(
-                        (Action)(() => frame.Continue = false)),
-                    TaskScheduler.Default);
-                System.Windows.Threading.Dispatcher.PushFrame(frame);
-            }
-
-            initialization.GetAwaiter().GetResult();
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            _ = initialization.ContinueWith(
+                _ => WpfApplication.Current.Dispatcher.BeginInvoke(
+                    (Action)(() => frame.Continue = false)),
+                TaskScheduler.Default);
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
         }
+
+        initialization.GetAwaiter().GetResult();
     }
 
     private static bool CanQueryNativeAcrylic()
     {
         return CanRunInteractiveNativeTests()
-            && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)
-            && !SystemParameters.HighContrast
+            && ThemeManager.CanUseAcrylic
             && TryIsDwmCompositionEnabled();
     }
 
