@@ -6,7 +6,7 @@ Week Calendar Tray is a .NET 8 WPF notification-area utility for Windows. It pre
 
 ## Release State
 
-- Source version `1.5.0` adds a manual GitHub check and verified installer download in Settings, an indexed month cache, safer shutdown, and desktop glass recovery. The last published baseline is `1.4.1`, prepared on 2026-09-15. The initial 1.4.0 CI run exposed a tooltip test setup assumption on smaller desktops; 1.4.1 resets its window geometry before checking placement.
+- Source version `1.5.0` adds a manual GitHub check and verified installer download in Settings, an indexed month cache, safer shutdown, and desktop glass recovery. This release uses GitHub-signed build provenance without a Windows publisher signature. The initial 1.4.0 CI run exposed a tooltip test setup assumption on smaller desktops; 1.4.1 resets its window geometry before checking placement.
 - The shared side pane defaults to selected-day content (List or Timeline, saved as `DayViewLayout`), offers Prayer only when enabled, and displays event details inline. The main Month/Week control preserves Today as date navigation. Week columns resize with the popup and scroll horizontally below their readable minimum.
 - Release build, core smoke tests, and UI checks pass for the development update. Rendered layout artifacts are in `C:\tmp\calendar-1.4.0`; these contain synthetic events only. New native desktop blur tests were not run for this update.
 - Performance follow-up: unchanged timeline renders are skipped; hidden timeline visuals are released; marker updates reuse elements (0 bytes allocated across 1000 same-minute updates in the regression test). Prayer settings/timetables and tray icons are cached with invalidation; disabled notifications stop polling. Updated tests pass in `C:\tmp\calendar-1.4.0-perf`. The attempted first-open desktop capture was skipped because its background could not be reliably observed.
@@ -128,9 +128,9 @@ dotnet run --project .\tests\WeekCalendarTray.UiTests\WeekCalendarTray.UiTests.c
 .\scripts\Publish-Release.ps1 -Runtime win-x64
 ```
 
-`Publish-Release.ps1` stages the application and `WeekCalendarTray-Setup-win-x64.exe` before swapping them into `dist`. `scripts/WeekCalendarTray.iss` owns the folder selection, startup migration, Start menu shortcut and uninstall registration. The legacy PowerShell install scripts remain for earlier packages. Tagged releases sign and validate the app and uninstaller before embedding them and signing the setup executable.
+`Publish-Release.ps1` stages the application and `WeekCalendarTray-Setup-win-x64.exe` before swapping them into `dist`. `scripts/WeekCalendarTray.iss` owns the folder selection, startup migration, Start menu shortcut and uninstall registration. The legacy PowerShell install scripts remain for earlier packages. The standard tag workflow for releases after 1.5.0 signs and validates the app and uninstaller before embedding them and signing the setup executable.
 
-GitHub Actions builds on `windows-latest`, runs the smoke-test executables, publishes the package as a workflow artifact, and creates a GitHub release only for semantic version tags shaped like `v1.2.0`. Tagged releases require the signing environment described in `docs/RELEASING.md`.
+GitHub Actions builds on `windows-latest`, runs the smoke-test executables, publishes the package as a workflow artifact, and creates a GitHub release only for semantic version tags shaped like `v1.2.0`. Subsequent tagged releases require the signing environment described in `docs/RELEASING.md`.
 
 ## 1.2.0 Verification On 2026-09-10
 

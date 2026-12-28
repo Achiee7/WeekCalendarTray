@@ -1,6 +1,6 @@
 # Releasing Week Calendar Tray
 
-This project publishes a self-contained `win-x64` setup wizard. New GitHub releases are Authenticode-signed with RSA and RFC 3161 timestamped using Azure Artifact Signing. The repository workflow creates a GitHub release from a semantic version tag, but maintainers remain responsible for reviewing and creating the tag.
+This project publishes a self-contained `win-x64` setup wizard. Version 1.5.0 has GitHub-signed build provenance and lacks a Windows publisher signature. The standard workflow for subsequent tagged releases requires all shipped executables to be Authenticode-signed with RSA and RFC 3161 timestamped using Azure Artifact Signing. The repository workflow creates a GitHub release from a semantic version tag, but maintainers remain responsible for reviewing and creating the tag.
 
 ## 0. Configure Production Signing Once
 

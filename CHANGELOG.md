@@ -2,12 +2,14 @@
 
 All notable changes to Week Calendar Tray are documented here. The format follows Keep a Changelog, and releases use semantic versioning.
 
-## [1.5.0] - Unreleased
+## [1.5.0] - 2026-12-28
+
+This installer has a [GitHub-signed build attestation](https://github.com/Achiee7/WeekCalendarTray/attestations). It has no Windows Authenticode signature. Windows may show **Unknown publisher**, SmartScreen may warn about the download, and Smart App Control may block installation. Keep your security settings enabled.
 
 ### Added
 
 - Settings shows the installed version and offers an on-demand GitHub update check with a verified Windows installer download.
-- Added a per-user Windows wizard with a local folder picker, startup choice, Start menu shortcut, upgrades and removal from Windows Settings. Tagged releases sign the app, uninstaller and setup wizard.
+- Added a per-user Windows wizard with a local folder picker, startup choice, Start menu shortcut, upgrades and removal from Windows Settings.
 
 ### Fixed
 
