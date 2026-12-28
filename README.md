@@ -37,7 +37,7 @@ The calendar indexes the six visible weeks in one pass. Selecting a different da
 
 ## Install
 
-**Version 1.5.0** — This installer has a [GitHub-signed build attestation](https://github.com/Achiee7/WeekCalendarTray/attestations). It has no Windows Authenticode signature. Windows may show **Unknown publisher**, SmartScreen may warn about the download, and Smart App Control may block installation. Keep your security settings enabled.
+**Version 1.5.0** — This installer has a [GitHub-signed build attestation](https://github.com/Achiee7/WeekCalendarTray/attestations/87730364). It has no Windows Authenticode signature. Windows may show **Unknown publisher**, SmartScreen may warn about the download, and Smart App Control may block installation. Keep your security settings enabled.
 
 1. Download **WeekCalendarTray-Setup-win-x64.exe** from [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). If the calendar is running, choose **Exit** from its tray menu.
 2. Open the installer and choose a writable local folder. The default is `%LOCALAPPDATA%\WeekCalendarTray\App`. Setup installs for the current Windows user without an administrator prompt.
