@@ -94,9 +94,12 @@ public partial class SettingsWindow
     private void DrawAccounts()
     {
         if (_isClosed) return;
-        GoogleButton.IsEnabled = ClientSettings.Current.Ready(Service.Google);
-        MicrosoftButton.IsEnabled = ClientSettings.Current.Ready(Service.Microsoft);
-        AccountHint.Text = !GoogleButton.IsEnabled || !MicrosoftButton.IsEnabled
+        // WPF reports both buttons disabled while the parent panel is loading.
+        var googleReady = ClientSettings.Current.Ready(Service.Google);
+        var microsoftReady = ClientSettings.Current.Ready(Service.Microsoft);
+        GoogleButton.IsEnabled = googleReady;
+        MicrosoftButton.IsEnabled = microsoftReady;
+        AccountHint.Text = (GoogleButton.Visibility == Visibility.Visible && !googleReady) || !microsoftReady
             ? "Disabled providers are awaiting developer registration in this build."
             : "Account changes save immediately. Only checked calendars sync. Work accounts may require administrator approval.";
         AccountList.Children.Clear();

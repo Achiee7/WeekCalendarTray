@@ -338,7 +338,7 @@
                         <TextBlock Grid.Row="2"
                                    Grid.ColumnSpan="3"
                                    Style="{StaticResource HelpStyle}"
-                                   Text="Google and Outlook published ICS links are supported." />
+                                   Text="Paste a published calendar link in ICS format." />
                     </Grid>
 
                     <ListBox x:Name="SubscriptionsListBox"

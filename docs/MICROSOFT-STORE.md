@@ -19,7 +19,15 @@ $params = @{
 ./scripts/Build-Store.ps1 @params
 ```
 
+For the first Store release, run `./scripts/Build-Store.ps1 @params -OutlookOnly` in place of the final command above. This accepts the usual desktop configuration or a JSON object with just `MicrosoftId`. Only the Microsoft application ID is embedded. Settings offers Outlook sign-in, local events and read-only iCal subscriptions. The GitHub installer release gate is unchanged.
+
 The version follows the project with a zero revision. Use a fresh directory for each build. The unsigned MSIX is for Partner Center. Keep it out of GitHub releases. Do not install a test certificate on a user's machine.
+
+## Testing the Google Calendar update
+
+After Google approves branding and calendar scopes, retest public consent. Keep the same Store identity and publisher, increment the project and file versions (for example 1.6.0.0 to 1.6.1.0), then build with both desktop clients and omit `-OutlookOnly`. Update the listing and certification notes to match the package.
+
+On an isolated Windows profile, install the first Store release, create a local event, select an Outlook calendar, save appearance preferences and queue a test edit offline. Install the higher version through the Store without uninstalling. Check the existing data and preferences, resolve the queued change once, then connect a dedicated Google test calendar. Verify opt-in calendar selection, sync and disconnect with both providers.
 
 ## Switching editions
 
@@ -43,6 +51,6 @@ Launch the app from Start. On first run, the calendar opens. After closing the p
 
 ## Before submitting
 
-- Confirm public OAuth readiness, policy links, provider consent and Microsoft account sign-in. Do not supply personal credentials to reviewers.
+- Confirm public OAuth readiness for each enabled provider, policy links, provider consent and Microsoft account sign-in. Do not supply personal credentials to reviewers.
 - Test the signed package on a clean Windows profile, including startup, login, offline changes, restart, sign-out, Store updates and removal. Verify that the GitHub edition's files remain untouched. Run Windows App Certification Kit checks.
 - Complete Partner Center pricing, markets, age ratings, declarations, real screenshots and certification notes. Keep the draft unpublished until review is complete.

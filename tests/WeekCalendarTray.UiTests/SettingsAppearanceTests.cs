@@ -69,6 +69,13 @@ internal static class SettingsAppearanceTests
                 "Day view selector choices were not List and Timeline");
 
 #if STORE
+            var google = ClientSettings.Current.Ready(Service.Google);
+            var outlook = ClientSettings.Current.Ready(Service.Microsoft);
+            Program.Assert(window.GoogleButton.Visibility == (google ? Visibility.Visible : Visibility.Collapsed)
+                && window.GoogleButton.IsEnabled == google, "Unexpected Google sign-in availability");
+            Program.Assert(window.MicrosoftButton.IsEnabled == outlook &&
+                window.AccountHint.Text.Contains("registration") == !outlook,
+                "Outlook button or registration hint does not match this Store edition");
             Program.Assert(window.StartWithWindowsCheckBox.IsEnabled && !window.TestStartupEnabled,
                 "Store startup should default to opt-in");
             foreach (var enabled in new[] { true, false })

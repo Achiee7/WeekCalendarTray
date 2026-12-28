@@ -9,7 +9,8 @@ All notable changes to Week Calendar Tray are documented here. The format follow
 - Google and Microsoft desktop sign-in, opt-in calendars, default destination, calendar colors and a duplicate iCal warning.
 - Calendar editing, date ranges, numbered recurring events, guest confirmation, responses and online meeting requests on supported calendars.
 - Windows-encrypted event cache, incremental reads, durable queued changes and conflict review.
-- Synthetic provider tests and a previous-version installer test option. The public release awaits production Google consent.
+- Synthetic provider tests and a previous-version installer test option. The GitHub installer release awaits production Google consent.
+- The first Microsoft Store package offers Outlook sync, local events and read-only iCal subscriptions. Google sign-in is reserved for a later Store update.
 
 ### Changed
 

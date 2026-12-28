@@ -39,6 +39,8 @@ public partial class SettingsWindow : Window
 #if STORE
         VersionText.Text += " (Store)";
         UpdateButton.Content = "Store updates";
+        if (!ClientSettings.Current.Ready(Service.Google))
+            GoogleButton.Visibility = Visibility.Collapsed;
 #endif
         SubscriptionsListBox.ItemsSource = _subscriptions;
         Loaded += SettingsWindow_Loaded;
