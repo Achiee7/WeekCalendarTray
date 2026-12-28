@@ -2,7 +2,13 @@
 
 ## Status
 
-Development only. OAuth client registration, production consent and live provider tests must finish before publication. No provider account is required for the local calendar or iCal subscriptions. Users of a configured release sign in through their default browser. They never enter keys, passwords or tokens in the app.
+Development only. Both desktop clients are registered. Google production consent and public verification remain pending. No provider account is required for the local calendar or iCal subscriptions. Users of a configured release sign in through their default browser. They never enter keys, passwords or tokens in the app.
+
+## Verification so far
+
+Dedicated secondary calendars on personal Google and Microsoft accounts passed browser sign-in, credential recovery, creation, rescheduling, deletion, all-day ranges, recurring series, single-occurrence edits, queued writes across restart and conflict detection. No live invitations were sent. Tests used generated events and removed them afterward.
+
+The Windows setup wizard passed a custom-folder upgrade from 1.5.0 under a separate test identity. The 1.5.0 update client passed a simulated release download using the configured installer. Public release discovery and download still require the live release. Tests on these secondary calendars do not establish work-tenant consent, primary Outlook delta behavior, meeting-provider availability or unrestricted public sign-in.
 
 ## How synchronization works
 

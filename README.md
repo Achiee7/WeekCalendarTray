@@ -2,7 +2,7 @@
 
 Week Calendar Tray is a lightweight Windows tray calendar with ISO week numbers, local events, read-only iCal/ICS subscriptions, and optional locally calculated prayer times. It runs beside the Windows clock and opens its own popup; it does not replace the built-in Windows calendar flyout.
 
-This development branch targets **1.6.0**. Provider registration and live verification are pending. The published 1.5.0 installer supports local and iCal events. Published Windows packages are on [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). Install locally so Windows can load the application even if a network share disconnects.
+This development branch targets **1.6.0**. Both providers passed personal-account testing. Public Google OAuth access is still pending. The published 1.5.0 installer supports local and iCal events. Published Windows packages are on [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). Install locally so Windows can load the application even if a network share disconnects.
 
 ## Connected calendars in 1.6.0
 
