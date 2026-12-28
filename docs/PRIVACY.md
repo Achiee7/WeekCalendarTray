@@ -1,6 +1,6 @@
 # Week Calendar Tray privacy notice
 
-This notice describes the 1.6.0 Windows client and was updated on 28 December 2026. Connected calendars are optional. The first Microsoft Store edition offers Microsoft sign-in only. Google Calendar data access described below applies to builds that offer Google sign-in. Local appointments, iCal subscriptions and prayer times can be used without connecting an account.
+This notice describes the 1.6 series of the Windows client and was updated on 28 December 2026. Connected calendars are optional. The first Microsoft Store edition offers Microsoft sign-in only. Google Calendar data access described below applies to builds that offer Google sign-in. Local appointments, iCal subscriptions and prayer times can be used without connecting an account.
 
 ## What the app accesses
 

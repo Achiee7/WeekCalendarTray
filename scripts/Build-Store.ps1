@@ -2,6 +2,7 @@
 [CmdletBinding(DefaultParameterSetName='Partner')]
 param(
     [Parameter(Mandatory, ParameterSetName='Check')][switch]$ValidationOnly,
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')][string]$StoreVersion,
     [Parameter(Mandatory, ParameterSetName='Partner')][ValidatePattern('^[a-zA-Z0-9.-]{3,50}$')][string]$IdentityName,
     [Parameter(Mandatory, ParameterSetName='Partner')][ValidatePattern('^CN=[0-9a-fA-F-]{36}$')][string]$Publisher,
     [Parameter(Mandatory, ParameterSetName='Partner')][ValidateNotNullOrEmpty()][string]$PublisherDisplayName,
@@ -15,6 +16,14 @@ $project = Join-Path $root 'src\WeekCalendarTray\WeekCalendarTray.csproj'
 Add-Type -AssemblyName System.Drawing
 $version = $null
 if (![version]::TryParse($projectXml.Project.PropertyGroup.Version, [ref]$version)) { throw 'Expected a numeric Store version.' }
+if ($StoreVersion) {
+    $requested = $null
+    if (![version]::TryParse($StoreVersion, [ref]$requested) -or $requested -lt $version -or
+        $requested.Major -ne $version.Major -or $requested.Minor -ne $version.Minor -or $requested.Build -gt 65535) {
+        throw 'Use the current app version or a higher patch number in the same release series.'
+    }
+    $version = $requested
+}
 if ($version.Build -lt 0 -or $version.Revision -ne -1) { throw 'Expected a three-part app version.' }
 $packageVersion = "$version.0"
 [xml]$manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'StoreManifest.xml') -Raw
@@ -65,7 +74,7 @@ try {
     }
     else { $env:CalendarOAuthConfig = $configFile }
     dotnet publish $project -c Release -r win-x64 --self-contained true -o $payload --artifacts-path (Join-Path $work 'obj') `
-        -p:StoreBuild=true -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false
+        -p:StoreBuild=true -p:Version=$version -p:FileVersion=$packageVersion -p:PublishSingleFile=false -p:PublishTrimmed=false -p:DebugType=None -p:DebugSymbols=false
     if ($LASTEXITCODE) { throw 'Store publish failed.' }
 
     $manifest.Save((Join-Path $payload 'AppxManifest.xml'))
@@ -91,6 +100,8 @@ try {
         $extension.StartupTask.Enabled -cne 'false' -or !$settings.Contains(('StartupId = "{0}"' -f $extension.StartupTask.TaskId))) {
         throw 'Unexpected Store identity, version, executable or startup task.'
     }
+    $versionInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $check $app.Executable))
+    if ($versionInfo.FileVersion -ne $packageVersion) { throw 'Executable and Store package versions differ.' }
     $paths = @($actual.Package.Properties.Logo, $app.VisualElements.Square44x44Logo, $app.VisualElements.Square150x150Logo)
     foreach ($name in $logos.Keys) {
         $asset = "Assets\$name.png"

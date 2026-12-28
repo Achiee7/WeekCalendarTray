@@ -19,13 +19,13 @@ $params = @{
 ./scripts/Build-Store.ps1 @params
 ```
 
-For the first Store release, run `./scripts/Build-Store.ps1 @params -OutlookOnly` in place of the final command above. This accepts the usual desktop configuration or a JSON object with just `MicrosoftId`. Only the Microsoft application ID is embedded. Settings offers Outlook sign-in, local events and read-only iCal subscriptions. The GitHub installer release gate is unchanged.
+For the first Store release, run `./scripts/Build-Store.ps1 @params -OutlookOnly -StoreVersion 1.6.1` in place of the final command above. The original 1.6.0.0 draft used both providers. Partner Center requires a new version for the replacement. This accepts the usual desktop configuration or a JSON object with just `MicrosoftId`. Only the Microsoft application ID is embedded. Settings offers Outlook sign-in, local events and read-only iCal subscriptions. The GitHub installer release gate is unchanged.
 
-The version follows the project with a zero revision. Use a fresh directory for each build. The unsigned MSIX is for Partner Center. Keep it out of GitHub releases. Do not install a test certificate on a user's machine.
+The version defaults to the project version with a zero revision. The optional `-StoreVersion` sets the application and MSIX patch number together. Use a fresh directory for each build. The unsigned MSIX is for Partner Center. Keep it out of GitHub releases. Do not install a test certificate on a user's machine.
 
 ## Testing the Google Calendar update
 
-After Google approves branding and calendar scopes, retest public consent. Keep the same Store identity and publisher, increment the project and file versions (for example 1.6.0.0 to 1.6.1.0), then build with both desktop clients and omit `-OutlookOnly`. Update the listing and certification notes to match the package.
+After Google approves branding and calendar scopes, retest public consent. Keep the same Store identity and publisher. Build with both desktop clients using `./scripts/Build-Store.ps1 @params -StoreVersion 1.6.2` or a newer version than the last submission. Update the listing and certification notes to match the package.
 
 On an isolated Windows profile, install the first Store release, create a local event, select an Outlook calendar, save appearance preferences and queue a test edit offline. Install the higher version through the Store without uninstalling. Check the existing data and preferences, resolve the queued change once, then connect a dedicated Google test calendar. Verify opt-in calendar selection, sync and disconnect with both providers.
 
