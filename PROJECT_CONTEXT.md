@@ -128,9 +128,9 @@ dotnet run --project .\tests\WeekCalendarTray.UiTests\WeekCalendarTray.UiTests.c
 .\scripts\Publish-Release.ps1 -Runtime win-x64
 ```
 
-`Publish-Release.ps1` stages the application and `WeekCalendarTray-Setup-win-x64.exe` before swapping them into `dist`. `scripts/WeekCalendarTray.iss` owns the folder selection, startup migration, Start menu shortcut and uninstall registration. The legacy PowerShell install scripts remain for earlier packages. The standard tag workflow for releases after 1.5.0 signs and validates the app and uninstaller before embedding them and signing the setup executable.
+`Publish-Release.ps1` stages the application and `WeekCalendarTray-Setup-win-x64.exe` before swapping them into `dist`. `scripts/WeekCalendarTray.iss` owns the folder selection, startup migration, Start menu shortcut and uninstall registration. The legacy PowerShell install scripts remain for earlier packages. Tagged releases use GitHub-signed build provenance for the tested installer. Windows Authenticode is available only as an optional local signing step.
 
-GitHub Actions builds on `windows-latest`, runs the smoke-test executables, publishes the package as a workflow artifact, and creates a GitHub release only for semantic version tags shaped like `v1.2.0`. Subsequent tagged releases require the signing environment described in `docs/RELEASING.md`.
+GitHub Actions builds on `windows-latest`, runs the smoke-test executables, publishes the package as a workflow artifact, and creates a GitHub release only for semantic version tags shaped like `v1.2.0`. The workflow verifies the installer digest, source commit, tag and signing workflow before publication. See `docs/RELEASING.md`.
 
 ## 1.2.0 Verification On 2026-09-10
 

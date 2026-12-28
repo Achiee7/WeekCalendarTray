@@ -37,7 +37,9 @@ The calendar indexes the six visible weeks in one pass. Selecting a different da
 
 ## Install
 
-**Version 1.5.0** — This installer has a [GitHub-signed build attestation](https://github.com/Achiee7/WeekCalendarTray/attestations/87730364). It has no Windows Authenticode signature. Windows may show **Unknown publisher**, SmartScreen may warn about the download, and Smart App Control may block installation. Keep your security settings enabled.
+Each release since 1.5.0 includes a [GitHub-signed build attestation](https://github.com/Achiee7/WeekCalendarTray/attestations) for the installer. To verify a download with GitHub CLI, run `gh attestation verify WeekCalendarTray-Setup-win-x64.exe --repo Achiee7/WeekCalendarTray` in its folder.
+
+The automated installer has no Windows Authenticode signature. Windows may show **Unknown publisher**, SmartScreen may warn about the download, and Smart App Control may block installation. Keep your security settings enabled.
 
 1. Download **WeekCalendarTray-Setup-win-x64.exe** from [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). If the calendar is running, choose **Exit** from its tray menu.
 2. Open the installer and choose a writable local folder. The default is `%LOCALAPPDATA%\WeekCalendarTray\App`. Setup installs for the current Windows user without an administrator prompt.
@@ -114,7 +116,7 @@ Exit the calendar from its tray menu. In **Windows Settings → Apps**, find **W
 - Prayer calculations use the PC timezone, so coordinates in another timezone can produce incorrect local times.
 - Windows-native glass is platform-specific and does not reproduce Apple Liquid Glass refraction exactly.
 - Physical sleep/resume, Remote Desktop and mixed-DPI transitions require testing on the target system.
-- Release packages target `win-x64`. Version 1.5.0 uses GitHub build verification. The standard release workflow for subsequent versions requires Windows Authenticode signing and timestamping. Builds from source and non-release CI artifacts are not official releases and might be unsigned.
+- Release packages target `win-x64`. The app checks the GitHub download URL, size and SHA-256 digest. The release workflow verifies the signed build attestation before publishing. Local builds and test artifacts do not have this verification.
 - Native crash reports observed while running from a network share cannot be declared fixed without longer local-install observation.
 
 ## License

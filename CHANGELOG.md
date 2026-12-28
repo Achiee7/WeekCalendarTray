@@ -4,6 +4,10 @@ All notable changes to Week Calendar Tray are documented here. The format follow
 
 ## [Unreleased]
 
+### Changed
+
+- Version tags now automatically generate and verify GitHub build attestations for the Windows installer before publication. Prereleases remain outside the stable update feed.
+
 ## [1.5.0] - 2026-12-28
 
 This installer has a [GitHub-signed build attestation](https://github.com/Achiee7/WeekCalendarTray/attestations/87730364). It has no Windows Authenticode signature. Windows may show **Unknown publisher**, SmartScreen may warn about the download, and Smart App Control may block installation. Keep your security settings enabled.
