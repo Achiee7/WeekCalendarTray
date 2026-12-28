@@ -52,6 +52,8 @@ internal sealed class TrayApplicationController : IDisposable
             Interval = TimeSpan.FromSeconds(15)
         };
         _prayerNotificationTimer.Tick += (_, _) => _ = AppDiagnostics.RunAsync("Prayer notification check", CheckPrayerNotificationAsync);
+        Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
         _syncCoordinator.SettingsChanged += SyncCoordinator_SettingsChanged;
         ThemeManager.ThemeChanged += ThemeManager_ThemeChanged;
     }
@@ -80,6 +82,8 @@ internal sealed class TrayApplicationController : IDisposable
         _prayerNotificationTimer.Stop();
         _notifyIcon.Visible = false;
         _notifyIcon.MouseUp -= NotifyIcon_MouseUp;
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
         _syncCoordinator.SettingsChanged -= SyncCoordinator_SettingsChanged;
         ThemeManager.ThemeChanged -= ThemeManager_ThemeChanged;
         _notifyIcon.Icon?.Dispose();
@@ -126,8 +130,19 @@ internal sealed class TrayApplicationController : IDisposable
         ShowPopup(resetToToday: false);
     }
 
+    private void NetworkChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)
+    {
+        if (e.IsAvailable && !_disposed) _syncCoordinator.Cloud.Refresh(true);
+    }
+
+    private void PowerChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume && !_disposed) _syncCoordinator.Cloud.Refresh(true);
+    }
+
     private void ShowPopup(bool resetToToday)
     {
+        _syncCoordinator.Cloud.Refresh();
         if (_disposed) return;
         if (_popup is null)
         {

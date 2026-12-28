@@ -12,7 +12,7 @@ internal sealed class CalendarMonthEvents
     public bool ShowPreviews { get; }
 
     internal CalendarMonthEvents(DateOnly firstDay, SyncSettings settings, CalendarEventCache cache,
-        LocalCalendarEventStore local)
+        LocalCalendarEventStore local, CloudState? cloud = null)
     {
         _firstDay = firstDay;
         ShowIndicators = settings.ShowEventIndicators;
@@ -26,16 +26,17 @@ internal sealed class CalendarMonthEvents
         }
         foreach (var item in local.Events) Add(item.ToCalendarEvent(), null);
 
+        if (cloud != null) foreach (var item in cloud.Project()) Add(item, null);
         foreach (var day in _days) day?.Sort(Compare);
     }
 
-    public static async Task<CalendarMonthEvents> LoadAsync(DateOnly firstDay, SyncSettingsStore store)
+    public static async Task<CalendarMonthEvents> LoadAsync(DateOnly firstDay, SyncSettingsStore store, CloudState? cloud = null)
     {
         var settings = store.LoadAsync();
         var local = LocalCalendarEventStore.LoadAsync();
         var cache = CalendarEventCache.LoadAsync();
         await Task.WhenAll(settings, local, cache).ConfigureAwait(false);
-        return new CalendarMonthEvents(firstDay, await settings, await cache, await local);
+        return new CalendarMonthEvents(firstDay, await settings, await cache, await local, cloud);
     }
 
     private void Add(CalendarEvent item, string? name)

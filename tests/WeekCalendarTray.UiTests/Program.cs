@@ -49,6 +49,8 @@ internal static class Program
             ThemeManager.Initialize();
             WaitForThemeInitialization();
             TestCalendarDayColorsAndToggles();
+            Task.Run(CloudTests.Run).GetAwaiter().GetResult();
+            CloudTests.Editor();
             Task.Run(StabilityTests.RunAsync).GetAwaiter().GetResult();
             ThemeRegressionTests.Run();
             PerformanceRegressionTests.Run();

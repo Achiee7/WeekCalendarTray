@@ -6,6 +6,7 @@ Week Calendar Tray is a .NET 8 WPF notification-area utility for Windows. It pre
 
 ## Release State
 
+- The 1.6.0 development branch adds optional connected accounts. See [the sync design](docs/CALENDAR-SYNC.md) before changing permissions, queue semantics or release gating.
 - Source version `1.5.0` adds a manual GitHub check and verified installer download in Settings, an indexed month cache, safer shutdown, and desktop glass recovery. This release uses GitHub-signed build provenance without a Windows publisher signature. The initial 1.4.0 CI run exposed a tooltip test setup assumption on smaller desktops; 1.4.1 resets its window geometry before checking placement.
 - The shared side pane defaults to selected-day content (List or Timeline, saved as `DayViewLayout`), offers Prayer only when enabled, and displays event details inline. The main Month/Week control preserves Today as date navigation. Week columns resize with the popup and scroll horizontally below their readable minimum.
 - Release build, core smoke tests, and UI checks pass for the development update. Rendered layout artifacts are in `C:\tmp\calendar-1.4.0`; these contain synthetic events only. New native desktop blur tests were not run for this update.

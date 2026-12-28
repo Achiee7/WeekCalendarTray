@@ -25,7 +25,12 @@ public sealed class CalendarEventViewModel(CalendarEvent calendarEvent)
 
     public string Title => calendarEvent.Title;
 
-    public string Provider => calendarEvent.SourceName;
+    public string Provider => calendarEvent.SyncStatus == null ? calendarEvent.SourceName :
+        $"{calendarEvent.SourceName} · {calendarEvent.SyncStatus}";
+
+    internal CalendarEvent Item => calendarEvent;
+    public Visibility ManageVisibility => IsLocalEvent || SourceId.StartsWith("cloud-", StringComparison.Ordinal)
+        ? Visibility.Visible : Visibility.Collapsed;
 
     public string? Location => calendarEvent.Location;
 
@@ -67,13 +72,13 @@ public sealed class CalendarEventViewModel(CalendarEvent calendarEvent)
 
     public Visibility DeleteVisibility => IsLocalEvent ? Visibility.Visible : Visibility.Collapsed;
 
-    public string TeamsMeetingUrl => FindTeamsMeetingUrl() ?? string.Empty;
+    public string TeamsMeetingUrl => calendarEvent.MeetingLink ?? FindTeamsMeetingUrl() ?? string.Empty;
 
     public bool HasTeamsMeeting => !string.IsNullOrWhiteSpace(TeamsMeetingUrl);
 
     public Visibility TeamsMeetingVisibility => HasTeamsMeeting ? Visibility.Visible : Visibility.Collapsed;
 
-    public Media.Brush AccentBrush => CalendarSourceColor.GetBrush(calendarEvent.SourceId);
+    public Media.Brush AccentBrush { get; } = CalendarSourceColor.ForEvent(calendarEvent);
 
     public string TimeText
     {

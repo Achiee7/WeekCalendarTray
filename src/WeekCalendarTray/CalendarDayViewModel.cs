@@ -75,10 +75,9 @@ public sealed class CalendarDayViewModel(CalendarDay day) : INotifyPropertyChang
             && _showEventPreviewOnHover == showEventPreviewOnHover) return;
         _events = events;
         _eventIndicatorBrushes = events.Count == 0 ? [] : events
-            .Select(calendarEvent => calendarEvent.SourceId)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(sourceId => sourceId, StringComparer.OrdinalIgnoreCase)
-            .Select(CalendarSourceColor.GetBrush)
+            .DistinctBy(x => x.SourceId, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x.SourceId, StringComparer.OrdinalIgnoreCase)
+            .Select(CalendarSourceColor.ForEvent)
             .ToArray();
         _showEventIndicators = showEventIndicators;
         _showEventPreviewOnHover = showEventPreviewOnHover;

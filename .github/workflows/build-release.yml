@@ -48,6 +48,26 @@ jobs:
             throw "Tag version '$($Matches.version)' does not match project version '$($versionNode.Node.InnerText.Trim())'."
           }
 
+      - name: Require verified calendar clients on releases
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          DESKTOP_CLIENTS: ${{ secrets.CALENDAR_OAUTH_CONFIG }}
+          CLIENTS_VERIFIED: ${{ vars.CALENDAR_CLIENTS_VERIFIED }}
+        run: |
+          if ($env:CLIENTS_VERIFIED -cne 'true') {
+            throw 'Complete the real-provider release checks for both clients first.'
+          }
+          try {
+            $config = $env:DESKTOP_CLIENTS | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+            $valid = $config.Count -eq 3 -and $config.GoogleId -cmatch '^[a-z0-9-]+\.apps\.googleusercontent\.com$' -and
+              ![string]::IsNullOrWhiteSpace($config.GoogleDesktopSecret) -and [guid]$config.MicrosoftId -ne [guid]::Empty
+          } catch { $valid = $false }
+          if (!$valid) { throw 'Missing or invalid desktop client metadata.' }
+          $file = Join-Path $env:RUNNER_TEMP 'CalendarOAuth.json'
+          [IO.File]::WriteAllText($file, $env:DESKTOP_CLIENTS)
+          "CalendarOAuthConfig=$file" >> $env:GITHUB_ENV
+
       - name: Restore
         run: dotnet restore .\WeekCalendarTray.sln
 

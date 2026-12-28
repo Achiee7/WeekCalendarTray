@@ -155,7 +155,8 @@ internal static class TooltipAndDetailsLayoutTests
             var actionButtons = Program.Descendants<Button>(detailsActions)
                 .Where(button => button.Visibility == Visibility.Visible)
                 .ToArray();
-            Program.Assert(actionButtons.Length == 4, "long synthetic details did not expose all four pane actions");
+            Program.Assert(actionButtons.Length == 5 && actionButtons.Any(b => Equals(b.Content, "Manage")),
+                "long synthetic details did not expose all five pane actions");
             for (var first = 0; first < actionButtons.Length; first++)
             {
                 for (var second = first + 1; second < actionButtons.Length; second++)

@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$CompilerPath,
-    [Parameter(Mandatory)][string]$AppSource
+    [Parameter(Mandatory)][string]$AppSource,
+    [string]$PreviousAppSource
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -34,15 +35,23 @@ function Invoke-TestSetup {
 }
 New-Item -ItemType Directory -Path $root | Out-Null
 try {
-    & $CompilerPath '/Q' "/DAppSource=$source" "/O$root" '/DTestBuild' $installerScript
+    $first = if ($PreviousAppSource) { (Resolve-Path -LiteralPath $PreviousAppSource).ProviderPath } else { $source }
+    & $CompilerPath '/Q' "/DAppSource=$first" "/O$root" '/DTestBuild' $installerScript
     if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $setup)) { throw 'Test setup compilation failed.' }
 
     Invoke-TestSetup $setup ('/DIR="' + $folder + '"')
-    if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $source).Hash -or
+    if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $first).Hash -or
         !(Test-Path -LiteralPath $shortcut) -or !(Test-Path -LiteralPath $registration) -or
         (Get-TestStartup) -ne $startup) { throw 'Custom installation did not match expected files or startup.' }
     Set-Content -LiteralPath $sentinel -Value 'preserve'
+    if ($PreviousAppSource) {
+        & $CompilerPath '/Q' "/DAppSource=$source" "/O$root" '/DTestBuild' $installerScript
+        if ($LASTEXITCODE -ne 0) { throw 'Upgrade setup compilation failed.' }
+    }
     Invoke-TestSetup $setup
+    if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $source).Hash) {
+        throw 'Upgrade did not replace the previous executable.'
+    }
     if ((Get-TestStartup) -ne $startup) { throw 'Upgrade lost the custom path or startup setting.' }
     Remove-ItemProperty -LiteralPath $runKey -Name $testName
     Invoke-TestSetup $setup

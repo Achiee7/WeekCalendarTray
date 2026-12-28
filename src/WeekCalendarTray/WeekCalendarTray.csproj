@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="Google.Apis.Auth" Version="1.80.0" />
+    <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <EmbeddedResource Include="$(CalendarOAuthConfig)" LogicalName="CalendarOAuth.json" Condition="'$(CalendarOAuthConfig)' != ''" />
     <ProjectReference Include="..\WeekCalendarTray.Core\WeekCalendarTray.Core.csproj" />
   </ItemGroup>
 
@@ -10,8 +14,8 @@
     <AssemblyName>WeekCalendarTray</AssemblyName>
     <Product>Week Calendar Tray</Product>
     <Company>Week Calendar Tray</Company>
-    <Version>1.5.0</Version>
-    <FileVersion>1.5.0.0</FileVersion>
+    <Version>1.6.0</Version>
+    <FileVersion>1.6.0.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>

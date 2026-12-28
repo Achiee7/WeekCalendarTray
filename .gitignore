@@ -58,3 +58,10 @@ Desktop.ini
 *.tmp
 *.temp
 ~$*
+
+# Developer-only OAuth downloads and encrypted user data
+CalendarOAuth*.json
+WeekCalendarTray.Google.json
+client_secret*.json
+*.dpapi
+*.dpapi.*

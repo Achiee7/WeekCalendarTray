@@ -1,6 +1,8 @@
 # Releasing Week Calendar Tray
 
-Push a matching version tag to build, test, attest and publish the Windows installer. GitHub Actions uses its built-in token and an OpenID Connect identity. No Azure account, signing secrets or manual approval step is needed. The [signed build attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) identifies the workflow and source commit that produced the installer.
+For 1.6.0 and later, first complete [provider registration and the live release checks](CALENDAR-SYNC.md). The tag job requires the repository secret `CALENDAR_OAUTH_CONFIG` and variable `CALENDAR_CLIENTS_VERIFIED=true`. These are one-time provider settings. Clear the variable whenever registrations change. Ordinary branch builds and pull requests receive no client configuration.
+
+Push a matching version tag to build, test, attest and publish the Windows installer. GitHub Actions uses its built-in token and an OpenID Connect identity. Build attestation runs automatically without an Azure signing service. The [signed build attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) identifies the workflow and source commit that produced the installer.
 
 The installer lacks a Windows publisher signature. Each release includes the verification link, SHA-256 digest and a notice about Windows security warnings.
 

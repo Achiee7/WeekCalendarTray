@@ -13,8 +13,11 @@ internal sealed class CalendarSyncCoordinator : IDisposable
     private int _activeVersion;
     private bool _disposed;
 
+    internal CloudService Cloud { get; } = new();
+
     public CalendarSyncCoordinator(HttpMessageHandler? handler = null)
     {
+        Cloud.Changed += () => EventsChanged?.Invoke(this, EventArgs.Empty);
         _httpClient = new HttpClient(handler ?? new HttpClientHandler())
         {
             Timeout = TimeSpan.FromSeconds(60),
@@ -110,7 +113,27 @@ internal sealed class CalendarSyncCoordinator : IDisposable
         }
 
         if (version != Volatile.Read(ref _settingsVersion)) return SettingsChangedResult();
-        if (enabled.Count == 0)
+        try
+        {
+            await Cloud.Sync(discover: true);
+            var accounts = Cloud.State.Accounts;
+            if (accounts.Length != 0)
+            {
+                var calendars = Cloud.State.Sources.Where(x => x.Calendar.Selected).ToArray();
+                var pending = calendars.Sum(x => x.Calendar.Changes.Length);
+                var errors = accounts.Any(x => x.Failures > 0) || calendars.Any(x => !x.Calendar.Available);
+                result.HasErrors |= errors;
+                result.Messages.Add(errors ? "Check account status in Settings." :
+                    $"{calendars.Length} connected calendar(s) synced.");
+                if (pending != 0) result.Messages.Add($"{pending} queued changes. Review in Settings.");
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException && !token.IsCancellationRequested)
+        {
+            result.HasErrors = true;
+            result.Messages.Add("Connected calendar storage unavailable.");
+        }
+        if (enabled.Count == 0 && Cloud.State.Accounts.Length == 0 && !result.HasErrors)
         {
             result.NoSubscriptions = true;
             result.Messages.Add("No calendar links. Open Settings and add an iCal/ICS URL.");
@@ -147,6 +170,7 @@ internal sealed class CalendarSyncCoordinator : IDisposable
             pending = _activeSync;
         }
         _lifetime.Cancel();
+        Cloud.Dispose();
         // WPF exit cannot block waiting for a network request or an atomic save.
         if (pending is { IsCompleted: false })
             _ = pending.ContinueWith(_ => DisposeResources(), TaskScheduler.Default);

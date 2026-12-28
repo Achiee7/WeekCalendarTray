@@ -114,7 +114,7 @@
                        HorizontalAlignment="Right" Orientation="Horizontal">
                 <Button Margin="4,0,0,6" Click="Navigate_Click" Content="Navigate"
                         Style="{StaticResource DetailsButtonStyle}" Visibility="{Binding LocationVisibility}" />
-                <Button Margin="4,0,0,6" Click="JoinTeams_Click" Content="Join Teams"
+                <Button Margin="4,0,0,6" Click="JoinTeams_Click" Content="Join meeting"
                         Style="{StaticResource DetailsButtonStyle}" Visibility="{Binding TeamsMeetingVisibility}" />
                 <Button Margin="4,0,0,6" Click="OpenSource_Click" Content="Open link"
                         Style="{StaticResource DetailsButtonStyle}" Visibility="{Binding SourceUrlVisibility}" />

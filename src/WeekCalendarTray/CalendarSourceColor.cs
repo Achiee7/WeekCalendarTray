@@ -6,6 +6,18 @@ internal static class CalendarSourceColor
 {
     private static readonly IReadOnlyList<Media.Brush> Palette = CreatePalette();
 
+    public static Media.Brush ForEvent(Core.CalendarEvent item)
+    {
+        if (item.Color is { Length: 7 } color && color[0] == '#' &&
+            int.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out var rgb))
+        {
+            var brush = new Media.SolidColorBrush(Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+            brush.Freeze();
+            return brush;
+        }
+        return GetBrush(item.SourceId);
+    }
+
     public static Media.Brush GetBrush(string sourceId)
     {
         var hash = 17;

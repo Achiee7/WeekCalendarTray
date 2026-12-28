@@ -515,10 +515,12 @@
                         <WrapPanel Grid.Row="2" Margin="0,12,0,0" HorizontalAlignment="Right">
                             <Button Margin="4,0,0,4" Click="NavigateEvent_Click" Content="Navigate"
                                     Style="{StaticResource ViewToggleButtonStyle}" Visibility="{Binding LocationVisibility}" />
-                            <Button Margin="4,0,0,4" Click="JoinTeamsEvent_Click" Content="Join Teams"
+                            <Button Margin="4,0,0,4" Click="JoinTeamsEvent_Click" Content="Join meeting"
                                     Style="{StaticResource ViewToggleButtonStyle}" Visibility="{Binding TeamsMeetingVisibility}" />
                             <Button Margin="4,0,0,4" Click="OpenEventLink_Click" Content="Open link"
                                     Style="{StaticResource ViewToggleButtonStyle}" Visibility="{Binding SourceUrlVisibility}" />
+                            <Button Margin="4,0,0,4" Click="ManageEvent_Click" Content="Manage"
+                                    Style="{StaticResource ViewToggleButtonStyle}" Visibility="{Binding ManageVisibility}" />
                             <Button Margin="4,0,0,4" Click="DeleteEvent_Click" Content="Delete"
                                     Style="{StaticResource ViewToggleButtonStyle}" Visibility="{Binding DeleteVisibility}" />
                         </WrapPanel>

@@ -29,7 +29,7 @@ For UI work, also launch the app from a local checkout and exercise the affected
 - Preserve the existing split between platform-neutral logic in `WeekCalendarTray.Core` and Windows UI/integration code in `WeekCalendarTray`.
 - Add focused smoke coverage for calendar math, parsing, persistence recovery, or other logic that can run without desktop interaction.
 - Catch and report failures at user or timer boundaries. Do not discard diagnostic context, and do not put private payloads into logs.
-- Keep remote calendars read-only. Local-event behavior must remain clearly distinct from provider data.
+- Keep iCal links read-only. Only explicitly selected OAuth calendars may receive writes. Test with synthetic data, never real appointments or attendees.
 - Treat acrylic and other Windows composition effects as optional; the solid themed UI must remain usable when an API is unavailable.
 - Keep PowerShell file operations limited to computed, verified app/repository paths. Stage output before replacing a working directory.
 

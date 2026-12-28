@@ -2,7 +2,15 @@
 
 Week Calendar Tray is a lightweight Windows tray calendar with ISO week numbers, local events, read-only iCal/ICS subscriptions, and optional locally calculated prayer times. It runs beside the Windows clock and opens its own popup; it does not replace the built-in Windows calendar flyout.
 
-This source tree builds **1.5.0**. Published Windows packages are on [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). Install locally so Windows can load the application even if a network share disconnects.
+This development branch targets **1.6.0**. Provider registration and live verification are pending. The published 1.5.0 installer supports local and iCal events. Published Windows packages are on [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). Install locally so Windows can load the application even if a network share disconnects.
+
+## Connected calendars in 1.6.0
+
+A configured build offers **Connect Google Calendar** and **Connect Microsoft Outlook** under Settings → Calendars. Choose an account in your browser and check the calendars you want to synchronize. Color and default calendar choices save immediately. Until you choose a default, new events stay on this PC. An unconfigured development build disables the affected connection buttons.
+
+Open an event and select **Manage** to edit it or respond to an invitation. Select **Entire series** before editing to fetch a recurring master. Review pending changes in Settings. If delivery is uncertain, check the provider before discarding the local change. Discarding cannot reverse a request the provider already accepted.
+
+See [calendar behavior and release checks](docs/CALENDAR-SYNC.md) and [privacy](docs/PRIVACY.md).
 
 ## Features
 
@@ -59,7 +67,7 @@ Open `Settings...`, add a friendly calendar name, and paste a private iCal/ICS U
 
 Private calendar URLs act like access keys. Do not include them in screenshots, logs, bug reports, source control, or public issues.
 
-Synced calendars are read-only: create, edit, and delete those events in their source calendar. Week Calendar Tray can separately create and delete local events stored in `%APPDATA%\WeekCalendarTray\local-events.json`.
+iCal subscriptions are read-only. Edit them at their source. Week Calendar Tray can separately create, edit and delete local events stored in `%APPDATA%\WeekCalendarTray\local-events.json`.
 
 ## Prayer Times
 

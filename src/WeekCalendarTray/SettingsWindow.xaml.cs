@@ -55,6 +55,7 @@ public partial class SettingsWindow : Window
             }
 
             _settingsLoaded = true;
+            await LoadAccounts();
         }
         catch (Exception ex)
         {
@@ -613,6 +614,7 @@ public partial class SettingsWindow : Window
         }
 
         _isBusy = isBusy;
+        AccountsPanel.IsEnabled = _settingsLoaded && !isBusy && _accountsReady;
         UpdateButton.IsEnabled = _settingsLoaded && !isBusy;
         SaveButton.IsEnabled = _settingsLoaded && !isBusy;
         SyncNowButton.IsEnabled = _settingsLoaded && !isBusy;
@@ -691,6 +693,8 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        _accountsCancel.Cancel();
+        Cloud.Refreshed -= AccountRefresh;
         _updateCancellation?.Cancel();
         if (_hasUnsavedAcrylicPreview)
         {
@@ -708,6 +712,7 @@ public partial class SettingsWindow : Window
     {
         _isClosed = true;
         Loaded -= SettingsWindow_Loaded;
+        _accountsCancel.Dispose();
         Closing -= SettingsWindow_Closing;
         Closed -= SettingsWindow_Closed;
     }

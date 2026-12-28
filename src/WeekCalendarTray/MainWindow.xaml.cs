@@ -1017,7 +1017,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         await _monthRead.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => CalendarMonthEvents.LoadAsync(firstDay, _syncCoordinator.SettingsStore), token)
+            return await Task.Run(() => CalendarMonthEvents.LoadAsync(firstDay, _syncCoordinator.SettingsStore, _syncCoordinator.Cloud.State), token)
                 .ConfigureAwait(false);
         }
         finally { _monthRead.Release(); }
@@ -1110,35 +1110,82 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (!_closed) SyncStatusText = result.Summary;
     }
 
-    private async Task OpenAddEventAsync()
+    private Task OpenAddEventAsync() => EditAsync(null);
+
+    private void ManageEvent_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedEvent is { } selected) _ = RunUiOperationAsync(() => EditAsync(selected));
+    }
+
+    private async Task EditAsync(CalendarEventViewModel? selected)
     {
         CloseDayPreview();
-        CloseEventDetails();
+        var cloud = _syncCoordinator.Cloud;
+        var key = selected is { IsLocalEvent: false } ? selected.SourceId : null;
+        Appointment? original = null;
+        bool master = false;
         _keepOpenForChildWindow = true;
-        var addEventWindow = new AddEventWindow(_selectedDate)
+        try
         {
-            Owner = this
-        };
-
-        bool wasSaved;
-        try { wasSaved = addEventWindow.ShowDialog() == true; }
-        finally { _keepOpenForChildWindow = false; }
-
-        if (wasSaved && addEventWindow.CreatedEvent is { } localEvent)
-        {
-            await LocalCalendarEventStore.UpdateAsync(store =>
+            if (selected is { IsLocalEvent: true })
+                original = new Appointment { Id = selected.Id, Title = selected.Title, Start = selected.Start,
+                    End = selected.End, Place = selected.Location, AllDay = selected.IsAllDay,
+                    Description = selected.Item.Description };
+            else if (selected != null)
             {
-                store.Add(localEvent);
-                return true;
-            });
-            if (_closed) return;
-            SyncStatusText = "Local event added.";
-            await ReloadEventsAsync();
+                var calendar = cloud.State.Sources.Single(x => x.Calendar.Key == key).Calendar;
+                var entry = calendar.Events.FirstOrDefault(x => x.Id == selected.Id);
+                if (calendar.Pending(selected.Id, entry?.Series))
+                {
+                    SyncStatusText = "Review the queued change in Settings first.";
+                    return;
+                }
+                original = entry ?? throw new InvalidOperationException();
+            }
+            CloseEventDetails();
+            while (!_closed)
+            {
+                var editor = new AddEventWindow(_selectedDate, cloud.State, key, original, master) { Owner = this };
+                if (editor.ShowDialog() != true) return;
+                if (editor.OpenSeries)
+                {
+                    if (cloud.State.Sources.Single(x => x.Calendar.Key == key).Calendar.Pending(original!.Series!))
+                    {
+                        SyncStatusText = "Resolve pending changes to this series in Settings first.";
+                        return;
+                    }
+                    SyncStatusText = "Loading the entire series…";
+                    original = await cloud.Series(key!, original!.Series!);
+                    master = true;
+                    SyncStatusText = "";
+                    continue;
+                }
+                if (editor.Mutation is { } mutation)
+                {
+                    await cloud.Queue(editor.Target!, mutation);
+                    SyncStatusText = "Saved for sync. Check Settings for delivery status.";
+                    cloud.Refresh(true);
+                }
+                else if (editor.CreatedEvent is { } local)
+                {
+                    var saved = await LocalCalendarEventStore.UpdateAsync(store =>
+                    {
+                        if (original != null && !store.Remove(original.Id)) return false;
+                        store.Add(local);
+                        return true;
+                    });
+                    SyncStatusText = saved ? "Local event saved." : "Event no longer available.";
+                    await ReloadEventsAsync();
+                }
+                break;
+            }
         }
-
-        if (IsVisible)
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        { SyncStatusText = "Change unavailable. Check your connection, calendar access and pending changes."; }
+        finally
         {
-            Activate();
+            _keepOpenForChildWindow = false;
+            if (IsVisible) Activate();
         }
     }
 

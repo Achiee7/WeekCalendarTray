@@ -4,6 +4,13 @@ All notable changes to Week Calendar Tray are documented here. The format follow
 
 ## [Unreleased]
 
+### Added in the 1.6.0 development branch
+
+- Google and Microsoft desktop sign-in, opt-in calendars, default destination, calendar colors and a duplicate iCal warning.
+- Calendar editing, date ranges, numbered recurring events, guest confirmation, responses and online meeting requests on supported calendars.
+- Windows-encrypted event cache, incremental reads, durable queued changes and conflict review.
+- Synthetic provider tests and a previous-version installer test option. Public release awaits client registration and live verification.
+
 ### Changed
 
 - Version tags now automatically generate and verify GitHub build attestations for the Windows installer before publication. Prereleases remain outside the stable update feed.
