@@ -14,11 +14,13 @@ internal static class StabilityTests
         AppPaths.TestDataDirectory = Path.Combine(original, "stability");
         try
         {
+#if !STORE
             Program.Assert(StartupManager.IsCalendarCommand("\"C:\\Calendar App\\WeekCalendarTray.exe\"")
                 && StartupManager.IsCalendarCommand("\"\\\\server\\share\\WeekCalendarTray.exe\"")
                 && !StartupManager.IsCalendarCommand("\"C:\\Other.exe\" \"C:\\WeekCalendarTray.exe\"")
                 && !StartupManager.IsCalendarCommand("\"C:\\Calendar App\\Other.exe\"")
                 && !StartupManager.IsCalendarCommand(null), "startup command validation failed");
+#endif
 
             var store = new SyncSettingsStore();
             var settings = new SyncSettings

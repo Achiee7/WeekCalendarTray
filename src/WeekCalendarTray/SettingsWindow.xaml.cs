@@ -16,9 +16,13 @@ public partial class SettingsWindow : Window
     private readonly PrayerLocationResolver _prayerLocationResolver = new();
     private IcalSubscription? _editingSubscription;
     private PrayerTimesLocation? _resolvedPrayerLocation;
+#if !STORE
     private static readonly Lazy<GitHubUpdateClient> Updates = new(() => new GitHubUpdateClient(AppVersion));
+#endif
     private static Version AppVersion => typeof(SettingsWindow).Assembly.GetName().Version!;
+#if !STORE
     private CancellationTokenSource? _updateCancellation;
+#endif
     private bool _settingsLoaded;
     private bool _isBusy;
     private bool _isClosed;
@@ -32,6 +36,10 @@ public partial class SettingsWindow : Window
         _syncCoordinator = syncCoordinator;
         InitializeComponent();
         VersionText.Text = $"Week Calendar Tray  {AppVersion.ToString(3)}";
+#if STORE
+        VersionText.Text += " (Store)";
+        UpdateButton.Content = "Store updates";
+#endif
         SubscriptionsListBox.ItemsSource = _subscriptions;
         Loaded += SettingsWindow_Loaded;
         Closing += SettingsWindow_Closing;
@@ -82,7 +90,12 @@ public partial class SettingsWindow : Window
             _subscriptions.Add(subscription);
         }
 
+#if STORE
+        await ReadStartupAsync();
+        if (_isClosed) return;
+#else
         StartWithWindowsCheckBox.IsChecked = StartupManager.IsEnabled();
+#endif
         ShowEventIndicatorsCheckBox.IsChecked = settings.ShowEventIndicators;
         ShowEventPreviewCheckBox.IsChecked = settings.ShowEventPreviewOnHover;
         AcrylicEnabledCheckBox.IsChecked = settings.AcrylicEnabled;
@@ -157,7 +170,16 @@ public partial class SettingsWindow : Window
         _savedThemePreference = themePreference;
         _hasUnsavedAcrylicPreview = false;
         _syncCoordinator.NotifySettingsChanged();
+#if STORE
+        if (!_isClosed && _startup is { CanChange: true } previous && previous.Enabled != startWithWindows)
+        {
+            await ReadStartupAsync(startWithWindows);
+            if (_startup?.Enabled != startWithWindows)
+                return "Preferences saved. Check Startup Apps in Windows Settings.";
+        }
+#else
         if (startWithWindows != StartupManager.IsEnabled()) StartupManager.SetEnabled(startWithWindows);
+#endif
         return prayerStatus;
     }
 
@@ -316,6 +338,7 @@ public partial class SettingsWindow : Window
         }
     }
 
+#if !STORE
     private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
     {
         if (!TryBeginOperation()) return;
@@ -389,6 +412,7 @@ public partial class SettingsWindow : Window
         }
     }
 
+#endif
     private void Close_Click(object sender, RoutedEventArgs e)
     {
         Close();
@@ -615,6 +639,9 @@ public partial class SettingsWindow : Window
 
         _isBusy = isBusy;
         AccountsPanel.IsEnabled = _settingsLoaded && !isBusy && _accountsReady;
+#if STORE
+        StartWithWindowsCheckBox.IsEnabled = _settingsLoaded && !isBusy && _startup?.CanChange == true;
+#endif
         UpdateButton.IsEnabled = _settingsLoaded && !isBusy;
         SaveButton.IsEnabled = _settingsLoaded && !isBusy;
         SyncNowButton.IsEnabled = _settingsLoaded && !isBusy;
@@ -695,7 +722,9 @@ public partial class SettingsWindow : Window
 
         _accountsCancel.Cancel();
         Cloud.Refreshed -= AccountRefresh;
+#if !STORE
         _updateCancellation?.Cancel();
+#endif
         if (_hasUnsavedAcrylicPreview)
         {
             ThemeManager.SetAppearanceOptions(

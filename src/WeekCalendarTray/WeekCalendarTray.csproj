@@ -11,6 +11,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(StoreBuild)' == 'true'">net8.0-windows10.0.19041.0</TargetFramework>
+    <DefineConstants Condition="'$(StoreBuild)' == 'true'">$(DefineConstants);STORE</DefineConstants>
     <AssemblyName>WeekCalendarTray</AssemblyName>
     <Product>Week Calendar Tray</Product>
     <Company>Week Calendar Tray</Company>

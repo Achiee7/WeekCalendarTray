@@ -62,6 +62,22 @@ internal sealed class TrayApplicationController : IDisposable
     {
         UpdateTrayStatus();
         _notifyIcon.Visible = true;
+#if STORE
+        // Show the calendar on first launch even if Windows hides the new tray icon.
+        try
+        {
+            var local = global::Windows.Storage.ApplicationData.Current.LocalSettings.Values;
+            if (!local.ContainsKey("Introduced"))
+            {
+                ShowPopup(resetToToday: true);
+                local["Introduced"] = true;
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppDiagnostics.Log("Show Store calendar on first launch", ex);
+        }
+#endif
         _timer.Start();
         _syncTimer.Start();
         _prayerNotificationTimer.Start();

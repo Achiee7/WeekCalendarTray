@@ -4,6 +4,8 @@ Week Calendar Tray is a lightweight Windows tray calendar with ISO week numbers,
 
 This development branch targets **1.6.0**. Both providers passed personal-account testing. Public Google OAuth access is still pending. The published 1.5.0 installer supports local and iCal events. Published Windows packages are on [GitHub Releases](https://github.com/Achiee7/WeekCalendarTray/releases). Install locally so Windows can load the application even if a network share disconnects.
 
+The [Microsoft Store edition](docs/MICROSOFT-STORE.md) is in development from this same source. It has a separate local profile, uses Store updates and keeps the tray button. It has not been submitted for certification.
+
 ## Connected calendars in 1.6.0
 
 A configured build offers **Connect Google Calendar** and **Connect Microsoft Outlook** under Settings → Calendars. Choose an account in your browser and check the calendars you want to synchronize. Color and default calendar choices save immediately. Until you choose a default, new events stay on this PC. An unconfigured development build disables the affected connection buttons.

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <Compile Remove="GitHubUpdateClient.cs" Condition="'$(StoreBuild)' == 'true'" />
     <PackageReference Include="Ical.Net" Version="5.2.2" />
   </ItemGroup>
 

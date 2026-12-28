@@ -18,10 +18,14 @@ internal static class SettingsAppearanceTests
         using var startupKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
             @"Software\Microsoft\Windows\CurrentVersion\Run");
         var originalStartup = startupKey?.GetValue("WeekCalendarTray");
+#if STORE
+        StoreTests.Run();
+#else
         StartupManager.SetEnabled(true);
         Program.Assert(StartupManager.IsEnabled(), "isolated startup setting did not enable");
         StartupManager.SetEnabled(false);
         Program.Assert(!StartupManager.IsEnabled(), "isolated startup setting did not disable");
+#endif
         var incomingAppearance = AppearanceState.Capture();
         SettingsWindow? window = null;
 
@@ -64,6 +68,20 @@ internal static class SettingsAppearanceTests
                 && ((ComboBoxItem)window.DayViewLayoutComboBox.Items[1]).Content as string == DayViewLayouts.Timeline,
                 "Day view selector choices were not List and Timeline");
 
+#if STORE
+            Program.Assert(window.StartWithWindowsCheckBox.IsEnabled && !window.TestStartupEnabled,
+                "Store startup should default to opt-in");
+            foreach (var enabled in new[] { true, false })
+            {
+                window.StartWithWindowsCheckBox.IsChecked = enabled;
+                var toggle = window.Dispatcher.InvokeAsync(
+                    () => window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+                WaitUntil(() => toggle.Status == DispatcherOperationStatus.Completed && window.SaveButton.IsEnabled,
+                    "Store startup save timed out");
+                Program.Assert(window.TestStartupEnabled == enabled && window.StartWithWindowsCheckBox.IsChecked == enabled,
+                    "Store startup toggle did not round-trip");
+            }
+#endif
             window.DayViewLayoutComboBox.SelectedIndex = 0;
             var saveOperation = window.Dispatcher.InvokeAsync(
                 () => window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));

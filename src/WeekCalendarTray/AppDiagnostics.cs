@@ -22,8 +22,7 @@ internal static class AppDiagnostics
     {
         lock (Gate)
         {
-            var directory = Path.Combine(AppPaths.TestDataDirectory ??
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeekCalendarTray", "Logs");
+            var directory = AppPaths.LogsDirectory;
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "diagnostics.log");
             if (File.Exists(path) && new FileInfo(path).Length > 512 * 1024)

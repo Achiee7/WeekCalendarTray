@@ -97,6 +97,16 @@ jobs:
           .\scripts\Test-Installer.ps1 -CompilerPath $compiler -AppSource .\dist\WeekCalendarTray\WeekCalendarTray.exe
           dotnet run --project .\tests\WeekCalendarTray.SmokeTests -c Release --no-build -- --installer=dist\WeekCalendarTray-Setup-win-x64.exe
 
+      - name: Test Microsoft Store edition and validate disposable MSIX
+        if: github.ref_type != 'tag'
+        shell: pwsh
+        run: |
+          dotnet build .\tests\WeekCalendarTray.UiTests -c Release -p:StoreBuild=true --artifacts-path .\artifacts\StoreBuild
+          if ($LASTEXITCODE) { throw 'Store UI build failed.' }
+          & .\artifacts\StoreBuild\bin\WeekCalendarTray.UiTests\release\WeekCalendarTray.UiTests.exe --artifacts=artifacts/StoreSnapshots
+          if ($LASTEXITCODE) { throw 'Store UI tests failed.' }
+          .\scripts\Build-Store.ps1 -ValidationOnly
+
       - name: Upload the tested Windows installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

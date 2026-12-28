@@ -117,9 +117,7 @@ internal sealed record CloudState
 // are committed together. Never silently reset a damaged outbox.
 internal sealed class CloudVault(string path)
 {
-    internal static string DefaultPath => Path.Combine(AppPaths.TestDataDirectory ??
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeekCalendarTray"),
-        "accounts.v1.dpapi");
+    internal static string DefaultPath => Path.Combine(AppPaths.LocalAppData, "accounts.v1.dpapi");
 
     internal async Task<CloudState> LoadAsync()
     {

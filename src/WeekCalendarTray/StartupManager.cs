@@ -9,6 +9,7 @@ internal sealed class StartupConflictException : InvalidOperationException
     public StartupConflictException() : base("The Windows startup entry belongs to a different command.") { }
 }
 
+#if !STORE
 internal static class StartupManager
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -70,3 +71,4 @@ internal static class StartupManager
         return path.StartsWith('"') ? path : $"\"{path}\"";
     }
 }
+#endif

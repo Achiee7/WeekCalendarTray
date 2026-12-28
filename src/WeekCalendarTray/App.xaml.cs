@@ -15,9 +15,23 @@ public partial class App : System.Windows.Application
         _instanceMutex = new Mutex(true, @"Local\WeekCalendarTray", out _ownsMutex);
         if (!_ownsMutex)
         {
+#if STORE
+            System.Windows.MessageBox.Show("Week Calendar Tray is already running. Open it from the tray, " +
+                "or exit the other copy from its tray menu before starting this edition.", "Week Calendar Tray");
+#endif
             Shutdown();
             return;
         }
+#if STORE
+        try { _ = AppPaths.AppData; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            System.Windows.MessageBox.Show("Open the installed Microsoft Store app from Start. " +
+                "Windows could not open this package’s private data folder.", "Week Calendar Tray");
+            Shutdown();
+            return;
+        }
+#endif
         DispatcherUnhandledException += (_, args) => AppDiagnostics.Log("Unhandled UI exception", args.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
@@ -29,7 +43,9 @@ public partial class App : System.Windows.Application
         ThemeManager.Initialize();
         await ThemeManager.Initialization;
         if (Dispatcher.HasShutdownStarted) return;
+#if !STORE
         AppPaths.RemoveLegacyTokenDirectory();
+#endif
         _trayController = new TrayApplicationController();
         _trayController.Start();
     }
